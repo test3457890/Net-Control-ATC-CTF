@@ -9,8 +9,8 @@ for taxi, takeoff, approach, landing and clearance requests. Those actions
 require a scenario with controller authority, airport routing and traffic
 information. Flight-plan status changes belong to the operator interface.
 
-**It cannot invent a sentence.** The default controller selects from 24 phrase
-templates written in `atc.py` and fills named slots. Every slot is validated
+The default controller selects from fixed phrase templates written in
+`atc.py` and fills named slots. Every slot is validated
 against a pattern before the phrase is built. There is no path from a
 competitor's input to the words that go on the air.
 
@@ -69,6 +69,11 @@ facility = "Cedar Ground"    # fictional ground position
 max_replies_per_minute = 20
 default_runway = "27"
 ```
+
+The [standalone Cedar Ground walkthrough](PILOT-REVIEW.md) can enable
+`demo_ground_exercise` for callsign correction and holding-position readbacks.
+In the [automatic exercises](ATC-CTF-Team-Build-Plan.md), simulated radio loss
+silences the automated ATC path and presents the tower light on the crew page.
 
 ## Using a language model
 

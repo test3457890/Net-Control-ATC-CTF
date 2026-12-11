@@ -106,17 +106,15 @@ Plus a coarse phase derived from it: `parked`, `taxi`, `climb`, `cruise`, or
 
 ## Checking the connection
 
-```bash
-netcontrol validate      # reports the adapter and its status
-```
-
-The admin portal shows live status, update count, and the age of the last state.
+`netcontrol validate` checks configuration. Start the station and check the
+simulator status and aircraft display in the admin panel for the actual connection.
+Confirm that a live sample matches the cockpit before starting a linked exercise.
 
 **Status meanings:**
 
 | Status | What it means |
 | --- | --- |
-| `connected` | Data arriving |
+| `connected` | Adapter connected. Confirm its update count advances and ground-state data arrives. |
 | `stale` | Connected once, nothing recent. Check the simulator is still running. |
 | `disconnected` | Nothing configured, or stopped |
 | `error` | The adapter failed. The reason is in `last_error` and the log. |
@@ -127,9 +125,10 @@ The admin portal shows live status, update count, and the age of the last state.
 `host:port`, and X-Plane replies to the port the packet came from. Check the
 firewall on both machines, and check `listen_port` is not in use.
 
-**Status goes `stale` during a flight.** The simulator stopped, paused, or the
-network dropped. The ATC component keeps working and simply stops referring to
-the aircraft state.
+**Status goes `stale` during a flight.** Check the simulator and its connection.
+The linked scenario waits for fresh ground-state data before advancing, even if
+other telemetry fields are still arriving. The [team guide](ATC-CTF-Team-Build-Plan.md)
+describes the airborne and ground cue checks.
 
 **Which X-Plane version am I actually talking to?** The admin portal shows
 `resolved_datarefs`. A `sim/cockpit2/...` name means the modern dataref answered.

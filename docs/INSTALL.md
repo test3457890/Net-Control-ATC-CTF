@@ -22,6 +22,7 @@ netcontrol serve
 ```
 
 The station starts in **demo mode**, which cannot key a radio.
+For the automatic exercises, see the [current first-run walkthrough](../START_HERE.md).
 
 ## Requirements
 

@@ -2,16 +2,10 @@
 
 ## Honest status
 
-Every code path has been exercised with the platform reported as Windows, and all
-608 tests pass in that condition. Platform specific behaviour, the keying
-backends, the speech order, the audio backends, the permission model, and the
-device scan, is decided in one file, `platformsupport.py`, and is covered by
-tests that pin the platform.
-
-**It has not been run on a real Windows machine.** I have no Windows host. What
-follows is written from the documented behaviour of these APIs, and the first
-person to run it on Windows should expect to find something. Report what you
-find rather than assuming it is your setup.
+Automated tests exercise Windows-specific branches in platform handling,
+backend selection and permissions. A run on the team's Windows workstation
+and simulator hardware remains an on-site acceptance check. Start with the
+[Windows-friendly Demo walkthrough](../START_HERE.md).
 
 ## Installing
 

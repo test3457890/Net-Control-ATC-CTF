@@ -8,8 +8,9 @@ source .venv/bin/activate
 python -m pytest -q
 ```
 
-464 tests, no hardware required. If they pass, everything below is true of your
-checkout.
+The automated suite runs without hardware. Use the
+[independent verification brief](VERIFICATION.md) to record results and separate
+software checks from on-site simulator and headset checks.
 
 ## The shape of the code
 

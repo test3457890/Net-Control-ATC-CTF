@@ -10,13 +10,16 @@ listening, you cannot solve them.**
 
 You have a radio. Keep it on, keep the volume up, and listen.
 
+In the built-in Demo exercises, follow **Exercise cues** on the crew page.
+The briefing describes which radio, tower and dashboard events are simulated.
+
 ## The web page
 
 One form. Put in your team name, pick the task, type your answer, file it.
 
 - **Check in** first. The station will acknowledge you by name.
-- Tasks you have not unlocked yet are shown but greyed out. Solve the ones before
-  them.
+- The task selector lists available tasks. In an automatic exercise, each task
+  becomes available once its cue arrives and your crew has met its prerequisites.
 - Some tasks are marked **read on the air**. Those come over the radio.
 - **Standings** are on a separate page and refresh themselves.
 

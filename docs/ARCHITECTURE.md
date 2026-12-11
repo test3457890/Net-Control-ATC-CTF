@@ -8,6 +8,8 @@
     compliance.py      content screening and the session preflight
     ai.py              generated replies, capped and screened
     station.py         builds the object graph
+    scenario.py        Demo cue timing, operator controls, release and run IDs
+    exercise_packs/    fictional challenge sets for the three Demo exercises
     cli.py             command line
     errors.py
 
@@ -46,6 +48,12 @@ One thread owns the transmitter. The web server, the console, and the command li
 hand messages to the controller and never touch the radio. That is why two
 announcements cannot key at once, and why the interlock only has to reason about a
 single caller.
+
+The automatic exercise runner reads simulator state through the adapter and
+publishes screen cues on its own timeline. It uses fresh ground-state data for
+linked flight-phase transitions. The scoreboard gates cards by both the
+released cue and prerequisites, and stores standings under the current run ID.
+The instructor uses the cabinet's native controls for cockpit changes.
 
 ## The transmit path
 
@@ -134,7 +142,7 @@ a machine with no audio stack at all.
 
 ## Testing approach
 
-368 tests, no hardware.
+The automated suite runs without hardware.
 
 - timing is tested with an injected clock, not with sleeps, so the suite does not
   fail on a loaded machine

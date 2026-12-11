@@ -62,7 +62,7 @@ dependency chain so tasks are released in order.
 ## 3. Five minutes to a working demonstration
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -e ./src
 python -m netcontrol init .
 python -m netcontrol validate --config config/station.toml
 python -m netcontrol selftest --config config/station.toml
@@ -259,7 +259,8 @@ Two audiences, two designs, on purpose.
 typed in monospace, with a result that lands like an ink stamp. It is modelled on
 the printed form an operator fills in by hand, because that is what the task
 actually is: filing a message. It shows nothing about the transmitter, because a
-participant should be listening to the radio, not watching a screen.
+participant uses the briefing to decide when to listen for an announcement and
+when to watch the crew page for a Demo cue.
 
 **The operator gets a front panel.** Dark housing, engraved legends, a backlit
 display, and one lamp that dominates everything else. The lamp answers the only
@@ -276,7 +277,7 @@ emergency stop is not the moment to go looking for it.
 python -m pytest -q
 ```
 
-368 tests, no hardware required, covering configuration and compliance rules, audio
+The suite requires no hardware and covers configuration and compliance rules, audio
 helpers, phonetics, content screening, interlocks, the identification timer, keying
 and the watchdog, the transmit pipeline, challenge loading and scoring, message
 construction and priorities, generated replies and their guards, the receive loop,

@@ -6,8 +6,8 @@ The scoring program decides what to say, synthesizes it, keys a transmitter, and
 speaks to participants who are holding handheld radios. Teams submit answers on a
 web page. Results come back over the air.
 
-This is a prototype and a proof of concept, built to show that the pipeline in the
-source research document works end to end. It is not a product.
+The team build includes three Demo exercises with timed cues and a hardware-free
+rehearsal path. See [Start Here](../START_HERE.md) for the supported quick start.
 
 ```
 web form  ->  scoring  ->  message text  ->  content screen  ->  speech
@@ -50,16 +50,15 @@ Beyond that:
 ## Quick start
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -e ./src
 python -m netcontrol init .
 python -m netcontrol validate --config config/station.toml
 python -m netcontrol selftest --config config/station.toml   # a whole net, no radio
 python -m netcontrol serve --config config/station.toml
 ```
 
-`serve` prints three links: the message form for participants, the standings, and
-the operator console. The console link carries a token, because the console keys a
-transmitter.
+`serve` prints links for the message form, flight plans, standings, operator
+console and administration. Console and admin access use role-based password sign-in.
 
 ## Commands
 
@@ -102,4 +101,5 @@ to files, and passes its tests.
 python -m pytest -q
 ```
 
-368 tests, no hardware, no sound card, and no speech engine required.
+The software tests require no radio or simulator hardware. See the
+[verification brief](VERIFICATION.md) for the review steps.

@@ -35,3 +35,5 @@ The sample questions and solutions are public practice material. Use event-speci
 The first cabinet rehearsal is complete when the team observes connected telemetry matching the cockpit, stale telemetry when the feed stops, a clean reset, and an independent pilot walkthrough with no incorrect scoring. The built-in packs can also run as tabletop exercises while cabinet access is pending.
 
 For bug reports, include the scenario mode and run ID, the elapsed time, the last cue, and the steps from a clean reset. Remove local passwords, machine addresses and real crew information from attachments. Run `python -m pytest -q` before submitting a fix. The focused scenario smoke test runs with `PYTHONPATH=src python tests/test_scenario.py` on a shell that supports inline environment variables. On PowerShell, set `$env:PYTHONPATH = "src"` before running the Python command.
+
+Use the [independent verification brief](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/docs/VERIFICATION.md) for a separate code, test and documentation review.

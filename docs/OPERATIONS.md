@@ -1,5 +1,9 @@
 # Running an event
 
+For the three built-in Demo exercises, use the
+[team start-up and acceptance guide](ATC-CTF-Team-Build-Plan.md). These runs use
+the Automatic exercise controls and the crew page cue display.
+
 ## The day before
 
 Write the challenges. Decide which ones are read on the air, because that is the
@@ -39,8 +43,8 @@ Rewrite anything that does not survive being heard once.
 5. Antenna on. Listen to the frequency before you use it.
 6. `netcontrol serve`.
 
-The terminal prints three links. Give the first to participants. Keep the console
-link, it carries a token.
+Give the printed Message form link to participants. Operators and administrators
+sign in with their assigned role passwords.
 
 ## The console
 

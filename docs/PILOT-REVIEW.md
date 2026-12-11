@@ -2,6 +2,8 @@
 
 Start the station using [START_HERE.md](../START_HERE.md). Use Demo mode with the simulated aircraft parked. In the station TOML, set `mode = "demo"` and add or update this section.
 
+For this standalone radio and readback check, omit `exercise` or set the top-level `timed_scenarios = false`. Use the [team guide](ATC-CTF-Team-Build-Plan.md) for the separate automatic exercise.
+
 ```toml
 [atc]
 enabled = true
