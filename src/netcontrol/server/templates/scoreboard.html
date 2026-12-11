@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="20">
+<title>{{ event }} standings</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
+</head>
+<body>
+<main class="blank">
+  <header class="head">
+    <div class="legend">Standings</div>
+    <h1>{{ event }}</h1>
+  </header>
+  <table class="board">
+    <tr><th>Place</th><th>Team</th><th>Score</th></tr>
+    {% for name, score in standings %}
+      <tr><td>{{ loop.index }}</td><td>{{ name }}</td><td>{{ score }}</td></tr>
+    {% else %}
+      <tr><td colspan="3">No scores posted yet.</td></tr>
+    {% endfor %}
+  </table>
+  <p class="detail">{{ total }} points available.</p>
+  <footer><a href="/">Message form</a></footer>
+</main>
+</body>
+</html>

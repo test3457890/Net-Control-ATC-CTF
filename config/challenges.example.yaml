@@ -1,0 +1,115 @@
+# The event.
+#
+# A challenge with a radio_prompt is read on the air and appears nowhere on the
+# web page. A team that is not listening cannot solve it. That is the whole
+# reason the radio is here rather than being a sound effect.
+#
+# Three rules for anything spoken:
+#   1. Say it once, then say it again. People are copying by hand.
+#   2. Keep it under about twenty seconds.
+#   3. Never put a flag value in a radio_prompt. The content screen will refuse
+#      it, and reading it aloud hands it to every team at once.
+
+challenges:
+  - id: check-in
+    title: Check In
+    category: procedure
+    points: 50
+    prompt: >
+      Check in with net control using the button above, then listen for your
+      team name. Submit the word net control uses to acknowledge you.
+    radio_prompt: >
+      Net control acknowledges all stations with the word ROGER. Submit that
+      word to complete your check in.
+    flag: "roger"
+    hints:
+      - text: It is the standard acknowledgement on a voice net.
+        cost: 5
+
+  - id: signal-report
+    title: Signal Report
+    category: procedure
+    points: 100
+    requires: [check-in]
+    unlocks: [phonetic-group]
+    prompt: >
+      Net control will ask for a signal report over the air. Submit the report
+      that means perfectly readable and strong.
+    radio_prompt: >
+      All stations, give net control a readability and strength report. A
+      station that is perfectly readable and strong is reported as five nine.
+      I say again, five nine.
+    flag_regex: "5 ?9|five ?nine|fifty ?nine"
+
+  - id: phonetic-group
+    title: Phonetic Group
+    category: copying
+    points: 150
+    requires: [signal-report]
+    prompt: >
+      Net control will spell a group over the air. Copy it and submit what you
+      heard, as one word.
+    radio_prompt: >
+      Copy the following group. I spell. Kilo, India, Lima, Oscar, Hotel, Echo,
+      Romeo, Tango, Zulu.
+    flag: "kilohertz"
+    max_attempts: 3
+    hints:
+      - text: Nine letters, and it is a unit of frequency.
+        cost: 20
+
+  - id: band-plan
+    title: Band Plan
+    category: knowledge
+    points: 100
+    requires: [check-in]
+    prompt: >
+      What is the national two metre simplex calling frequency in the United
+      States, in megahertz?
+    flag_regex: "146\\.?52 ?0?|146\\.520"
+
+  - id: prowords
+    title: Prowords
+    category: procedure
+    points: 100
+    requires: [check-in]
+    prompt: >
+      Which proword asks a station to repeat their last transmission?
+    flag_regex: "say again"
+
+  - id: net-discipline
+    title: Net Discipline
+    category: procedure
+    points: 150
+    requires: [prowords]
+    prompt: >
+      Net control will name the one thing every station should do before
+      transmitting on a directed net. Submit it in two words.
+    radio_prompt: >
+      All stations, a reminder on net discipline. Before you transmit on a
+      directed net, you wait for net control to call your team name. In two
+      words, that is WAIT. I say again, the answer is two words beginning with
+      wait.
+    flag_regex: "wait (your )?turn|wait for (your )?name"
+
+  - id: morse-basics
+    title: Morse Basics
+    category: knowledge
+    points: 100
+    requires: [signal-report]
+    prompt: >
+      In Morse code, which single letter is one dot?
+    flag_regex: "e"
+
+  - id: closing-check
+    title: Closing Check
+    category: procedure
+    points: 200
+    requires: [phonetic-group, net-discipline]
+    prompt: >
+      Net control will pass one final group before the net closes. Copy it and
+      submit it.
+    radio_prompt: >
+      Final tasking. Copy the following group. I spell. Sierra, India, Golf,
+      November, Alfa, Lima.
+    flag: "signal"

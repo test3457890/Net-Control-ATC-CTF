@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ event }} flight plan</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
+</head>
+<body>
+<main class="blank">
+  <header class="head">
+    <div class="legend">Flight plan</div>
+    <h1>{{ event }}</h1>
+  </header>
+
+  {% if filed %}
+    <div class="stamp ok">filed &middot; {{ filed.plan_id }}</div>
+    <p class="detail">{{ filed.summary() }}</p>
+    <p class="detail">
+      Status is <strong>{{ filed.status }}</strong>. Listen for net control to
+      read it back before you fly.
+    </p>
+  {% endif %}
+
+  {% if error %}
+    <div class="stamp no">not accepted</div>
+    <p class="detail">{{ error }}</p>
+  {% endif %}
+
+  <form method="post" action="/flightplan" class="box">
+    <label class="legend" for="team">Team</label>
+    <input id="team" name="team" value="{{ team }}" maxlength="48" required>
+
+    <label class="legend" for="callsign">Aircraft identifier</label>
+    <input id="callsign" name="callsign" maxlength="8" placeholder="N172SP" required>
+
+    <label class="legend" for="aircraft_type">Aircraft type</label>
+    <select id="aircraft_type" name="aircraft_type">
+      {% for t in types %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+    </select>
+
+    <label class="legend" for="rules">Flight rules</label>
+    <select id="rules" name="rules">
+      {% for r in rules %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+    </select>
+
+    <label class="legend" for="departure">Departure</label>
+    <input id="departure" name="departure" maxlength="5" placeholder="ZCDA" required>
+
+    <label class="legend" for="destination">Destination</label>
+    <input id="destination" name="destination" maxlength="5" placeholder="ZPNB" required>
+
+    <label class="legend" for="cruise_altitude_ft">Cruise altitude, feet</label>
+    <input id="cruise_altitude_ft" name="cruise_altitude_ft" type="number"
+           min="500" max="17500" step="100" value="7500" required>
+
+    <label class="legend" for="route">Route, waypoints separated by spaces</label>
+    <input id="route" name="route" maxlength="120" placeholder="DRK SEZ">
+
+    <label class="legend" for="souls_on_board">Souls on board</label>
+    <input id="souls_on_board" name="souls_on_board" type="number" min="1" max="10" value="1">
+
+    <label class="legend" for="remarks">Remarks</label>
+    <input id="remarks" name="remarks" maxlength="120">
+
+    <button type="submit">File flight plan</button>
+  </form>
+
+  {% if plans %}
+  <section class="box">
+    <div class="legend">Plans filed by {{ team }}</div>
+    <table class="board">
+      <tr><th>Plan</th><th>Aircraft</th><th>Route</th><th>Status</th></tr>
+      {% for p in plans %}
+        <tr>
+          <td>{{ p.plan_id }}</td>
+          <td>{{ p.callsign }}</td>
+          <td>{{ p.departure }} to {{ p.destination }}</td>
+          <td>{{ p.status }}{% if p.reject_reason %} &middot; {{ p.reject_reason }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  <footer><a href="/">Message form</a> &middot; <a href="/scoreboard">Standings</a></footer>
+</main>
+</body>
+</html>

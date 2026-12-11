@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netcontrol"
+version = "0.1.0"
+description = "A computer controlled radio voice for a capture the flag event"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["Flask>=3.0", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+serial = ["pyserial>=3.5"]
+audio = ["sounddevice>=0.4"]
+speech = ["pyttsx3>=2.90"]
+listen = ["faster-whisper>=1.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+netcontrol = "netcontrol.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["netcontrol*"]
+
+[tool.setuptools.package-data]
+"netcontrol.server" = ["templates/*.html", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ event }} message form</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
+</head>
+<body>
+<main class="blank">
+  <header class="head">
+    <div class="legend">Radiogram</div>
+    <h1>{{ event }}</h1>
+    {% if frequency %}<div class="freq">Working {{ frequency }}</div>{% endif %}
+  </header>
+
+  {% if result %}
+    <div class="stamp {{ 'ok' if result.correct else 'no' }}">
+      {{ result.status.replace('_', ' ') }}
+      {% if result.correct %} &middot; {{ result.points }} points{% endif %}
+    </div>
+    <p class="detail">{{ result.message }}</p>
+    {% if result.unlocked %}
+      <p class="detail">New tasking released: {{ result.unlocked | map(attribute='title') | join(', ') }}. Listen on the radio.</p>
+    {% endif %}
+  {% endif %}
+
+  <form method="post" action="/checkin" class="box">
+    <label class="legend" for="checkin-team">Station calling</label>
+    <input id="checkin-team" name="team" value="{{ team }}" placeholder="Your team name" required>
+    <button type="submit">Check in</button>
+  </form>
+
+  {% if not open %}
+    <p class="closed">The net is closed. No further submissions are being taken.</p>
+  {% else %}
+  <form method="post" action="/submit" class="box">
+    <label class="legend" for="team">Station calling</label>
+    <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required>
+
+    <label class="legend" for="challenge">Task</label>
+    <select id="challenge" name="challenge" required>
+      {% for c in challenges %}
+        <option value="{{ c.id }}">{{ c.title }} ({{ c.points }} points){% if c.on_the_air %} [read on the air]{% endif %}</option>
+      {% endfor %}
+    </select>
+
+    <label class="legend" for="answer">Text of message</label>
+    <input id="answer" name="answer" placeholder="Your answer" required autocomplete="off">
+
+    <button type="submit">File message</button>
+  </form>
+  {% endif %}
+
+  {% if team %}
+    <section class="box">
+      <div class="legend">Tasking released to {{ team }}</div>
+      <ul>
+        {% for c in challenges %}
+          <li><strong>{{ c.title }}</strong>
+            {% if c.on_the_air %}<span class="air">on the air</span>{% endif %}
+            <div class="prompt">{{ c.prompt }}</div>
+          </li>
+        {% else %}
+          <li>Nothing released yet. Check in and listen.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <footer><a href="/scoreboard">Standings</a></footer>
+</main>
+</body>
+</html>

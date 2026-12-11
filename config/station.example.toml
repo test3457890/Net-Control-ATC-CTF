@@ -1,0 +1,152 @@
+# Net Control station file.
+#
+# The defaults here are deliberately inert. As written, this station synthesizes
+# every announcement, times it, screens it, logs it, and writes it to
+# var/transmissions as a WAV file. It cannot key a radio. Turning that on takes
+# three deliberate edits, marked GO ON THE AIR below.
+#
+# Check it with:  netcontrol validate --config config/station.toml
+
+# Top level settings. These have to sit above the first table header, because
+# everything after a header belongs to that table.
+#
+# A relative path here is relative to THIS FILE, not to wherever you happen to
+# be standing when you run the command. The challenge file sits beside this one,
+# and var sits one level up alongside config.
+challenges_file = "challenges.yaml"
+data_dir = "../var"
+
+# Operating mode: demo, test, or live.
+#   demo   nothing can key a radio, whatever else this file says. Start here.
+#   test   keying is live. Antenna off, dummy load on.
+#   live   an actual event, on the air.
+mode = "demo"
+
+[station]
+# Which radio service this station operates under.
+#   frs    Family Radio Service, no licence, but the radio must be FRS certified
+#          and FRS certification requires a non removable antenna
+#   gmrs   General Mobile Radio Service, individual FCC licence required, and the
+#          radio must be Part 95 Subpart E certified
+#   murs   Multi Use Radio Service, no licence, radio must be Part 95 Subpart J
+#          certified
+#   simulation   nothing radiates
+# The amateur service is not listed on purpose. See docs/LEGAL.md.
+service = "simulation"
+
+# GO ON THE AIR (1 of 3): who is operating, and on what.
+callsign = ""            # required on GMRS, format WXYZ123
+operator = ""            # the person responsible for this station
+
+# The channel, by name, from the band plan. Run: netcontrol bands
+# There is deliberately no setting for a frequency. A number cannot be typed in,
+# so a number cannot be typed in wrong.
+channel = ""             # for example "GMRS20", "FRS3", "MURS1"
+
+# Your assertion that this radio carries certification for the service above.
+# No software can check this. Read docs/LEGAL.md before setting it to true.
+certified_radio = false
+radio_model = ""
+
+[transmit]
+# GO ON THE AIR (2 of 3): the master switch.
+enabled = false
+
+# The operator has to arm the station on the console every session.
+require_arming = true
+
+max_seconds = 60.0        # ceiling on any single transmission
+min_gap_s = 1.5           # so a person can break in
+duty_window_s = 600.0     # rolling window for the duty cycle limit
+duty_max_ratio = 0.30     # at most 30 percent of that window
+max_queue_depth = 40
+watchdog_s = 90.0         # hard unkey inside the keying driver
+
+[ptt]
+# GO ON THE AIR (3 of 3): how the computer keys the radio.
+#   null         nothing is keyed, the safe default
+#   vox          the radio keys itself on audio, bench only
+#   serial_rts   a USB serial adapter's RTS line
+#   serial_dtr   the same, on DTR
+#   cm108        a CM108 style sound card's output pin, the cleanest option
+#   gpio         a single board computer pin
+# See docs/HARDWARE.md. A programming cable is none of these.
+backend = "null"
+port = ""                 # for example /dev/ttyUSB0 or /dev/hidraw2
+gpio_pin = 23
+cm108_bit = 3
+lead_in_s = 0.35          # let the transmitter settle before speaking
+tail_s = 0.25
+invert = false
+
+[audio]
+#   file          write each transmission to a WAV, the default
+#   null          time it and discard it
+#   sounddevice   a real sound card
+#   command       pipe to aplay or similar
+output_backend = "file"
+input_backend = "null"
+output_device = ""
+input_device = ""
+sample_rate = 22050
+
+# Set this by ear against a second receiver. See docs/HARDWARE.md.
+# Over deviation is the usual cause of audio nobody can copy.
+output_gain = 0.35
+roger_beep = false
+
+[speech]
+#   auto     pick the best engine installed
+#   piper    best over a narrow band radio
+#   espeak   widely available
+#   say      macOS
+#   pyttsx3  pip fallback
+#   tone     beeps of the right duration, always works, never intelligible
+tts_backend = "auto"
+voice = ""
+words_per_minute = 150
+cache_dir = ""
+
+# The receive half. none, whisper, or vosk.
+stt_backend = "none"
+stt_model = "base.en"
+
+[ident]
+# The ceiling depends on the service: 600 s on amateur, 900 s on GMRS, and no
+# requirement at all on FRS or MURS.
+# The loader refuses anything above the limit for the service in use.
+interval_s = 540
+mode = "voice"            # voice, morse, or both
+morse_wpm = 18
+margin_s = 30.0
+
+[server]
+host = "127.0.0.1"
+port = 8000
+event_name = "Net Control"
+
+[admin]
+# Password hashes, never plaintext. Produce them with:
+#   netcontrol passwd operator
+#   netcontrol passwd admin
+# With neither set, the console and the admin portal refuse everyone.
+operator_password_hash = ""
+admin_password_hash = ""
+max_failures = 5
+lockout_s = 300.0
+
+# The admin portal binds to loopback. Change this only if you understand what it
+# exposes. See docs/SECURITY.md.
+bind_host = "127.0.0.1"
+
+# The amateur service requires an operator licence obtained by examination, so it
+# is not available to ordinary users. An administrator who holds one can enable
+# it here. This adds no frequencies: the band plan contains no amateur channels.
+allow_amateur = false
+
+[ai]
+# Generated replies. The offline backend is deterministic and invents nothing.
+# Every reply is capped and screened before it can reach the transmitter.
+enabled = false
+backend = "offline"
+max_words = 40

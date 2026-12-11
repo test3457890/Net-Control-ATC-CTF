@@ -1,0 +1,48 @@
+# systemd unit for automatic startup on Linux.
+#
+#   sudo cp install/netcontrol.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now netcontrol
+#
+# Edit User, WorkingDirectory, and ExecStart to match where you installed it.
+# This unit runs as an unprivileged user on purpose. If keying needs access to a
+# serial port or a hidraw node, add that user to the right group with a udev
+# rule rather than running this as root. See docs/HARDWARE.md.
+
+[Unit]
+Description=Net Control radio station
+Documentation=file:///opt/netcontrol/MASTER_GUIDE.md
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netcontrol
+Group=netcontrol
+SupplementaryGroups=dialout plugdev audio
+WorkingDirectory=/opt/netcontrol
+ExecStart=/opt/netcontrol/.venv/bin/netcontrol serve --config /opt/netcontrol/config/station.toml
+
+# The station must never come up already keying. It starts in whatever mode the
+# station file names, and an operator still has to arm it from the console.
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=20
+
+# A stopped service should leave the transmitter unkeyed. SIGTERM runs the
+# interpreter exit hook, which unkeys. SIGKILL would not, so allow time.
+KillSignal=SIGTERM
+KillMode=mixed
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/netcontrol/var
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

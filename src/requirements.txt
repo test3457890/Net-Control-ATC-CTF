@@ -1,0 +1,16 @@
+# Core. The package runs with only these.
+Flask>=3.0
+PyYAML>=6.0
+
+# Hardware. Install the ones that match the interface you built.
+# pyserial>=3.5        # serial_rts and serial_dtr keying
+# sounddevice>=0.4     # sound card output and capture, needs PortAudio installed
+# gpiozero>=2.0        # Raspberry Pi keying
+
+# Speech. espeak-ng and piper are installed through the system package manager,
+# not pip. pyttsx3 is the pip fallback.
+# pyttsx3>=2.90
+
+# Optional receive path.
+# faster-whisper>=1.0
+# vosk>=0.3

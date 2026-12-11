@@ -1,0 +1,714 @@
+"""The web front end.
+
+Two audiences, two designs. Participants get a message blank, because the task
+is filing a message and the form should look like the thing it is. The operator
+gets a front panel, because the only question that matters at a glance is
+whether the station is keyed right now.
+"""
+
+from __future__ import annotations
+
+import functools
+import hmac
+import os
+import secrets
+import stat
+from datetime import timedelta
+from pathlib import Path
+
+from flask import (
+    Flask,
+    Response,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+
+from .. import auth as authmod
+from .. import bands, modes
+from .. import flightplan as fp
+from ..ctf import scoring
+from ..net import messages as msg
+
+ROLE_KEY = "netcontrol_role"
+
+
+
+def _session_key(cfg) -> bytes:
+    """The signing key for session cookies.
+
+    Order: the station file, then a generated file beside the database. Never a
+    constant, because a constant here is an authentication bypass.
+    """
+    configured = (cfg.server.secret_key or "").strip()
+    if configured:
+        if len(configured) < 32:
+            raise ValueError(
+                "server.secret_key is too short to sign sessions with. Use at "
+                "least 32 characters, or leave it empty and let one be generated."
+            )
+        return configured.encode("utf-8")
+
+    path = cfg.data_path / "session.key"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        return path.read_bytes()
+
+    key = secrets.token_bytes(48)
+    # Create it unreadable to anyone but the owner, before anything is written.
+    handle = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        os.write(handle, key)
+    finally:
+        os.close(handle)
+    from .. import platformsupport
+
+    platformsupport.restrict_to_owner(path)
+    return key
+
+
+#: Nothing a participant sends needs to be long. These caps stop a single
+#: request filling the database, and stop a 100,000 character team name being
+#: read out over the air.
+MAX_TEAM = 48
+MAX_ANSWER = 512
+MAX_SAY = 800
+
+
+def clean(value, limit: int) -> str:
+    """Trim, cap, and strip control characters from anything a user sent."""
+    text = str(value or "").strip()[:limit]
+    return "".join(ch for ch in text if ch.isprintable() or ch == " ").strip()
+
+
+def create_app(cfg, controller, scoreboard, store, authenticator=None,
+               plans=None, atc=None, simulator=None, station=None) -> Flask:
+    app = Flask(__name__)
+
+    # The session cookie is what carries the admin role, so a predictable key is
+    # a full authentication bypass: anyone who knows it can mint an admin
+    # session without a password. There is no default. The key comes from the
+    # station file, or from a file created at first start with owner only
+    # permissions, and is never a constant in the source.
+    app.secret_key = _session_key(cfg)
+
+    app.config.update(
+        EVENT_NAME=cfg.server.event_name,
+        # Signed cookies only, not readable by script, not sent cross site, and
+        # short lived so an unattended console does not stay privileged.
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Strict",
+        SESSION_COOKIE_SECURE=cfg.server.https_only,
+        PERMANENT_SESSION_LIFETIME=timedelta(minutes=cfg.admin.session_minutes),
+        MAX_CONTENT_LENGTH=cfg.server.max_request_bytes,
+    )
+
+    # --------------------------------------------------------- access control
+    #
+    # Two roles. The operator runs the net. The admin can additionally change the
+    # channel, the mode, and the station settings. Both are checked on the server
+    # for every request. Nothing here trusts a value sent by the browser beyond
+    # the signed session cookie Flask itself manages.
+
+    auth = authenticator or authmod.build_authenticator(cfg)
+    plans = plans if plans is not None else fp.FlightPlanStore(store=store)
+    app.config["AUTHENTICATOR"] = auth
+
+    def current_role() -> str:
+        return session.get(ROLE_KEY, "")
+
+    def has_role(required: str) -> bool:
+        role = current_role()
+        if required == authmod.OPERATOR:
+            return role in (authmod.OPERATOR, authmod.ADMIN)
+        return role == authmod.ADMIN
+
+    def requires(required: str):
+        def decorate(view):
+            @functools.wraps(view)
+            def wrapper(*args, **kwargs):
+                if has_role(required):
+                    return view(*args, **kwargs)
+                if request.path.startswith("/api/"):
+                    return (
+                        jsonify(
+                            {
+                                "error": f"This needs the {required} role.",
+                                "role": current_role() or "none",
+                            }
+                        ),
+                        403,
+                    )
+                return redirect(url_for("login", next=request.path))
+
+            return wrapper
+
+        return decorate
+
+    console_only = requires(authmod.OPERATOR)
+    admin_only = requires(authmod.ADMIN)
+
+    @app.get("/login")
+    def login():
+        return render_template(
+            "login.html",
+            event=cfg.server.event_name,
+            mode=cfg.mode_spec,
+            missing=auth.missing(),
+            error="",
+            next_path=request.args.get("next", "/console"),
+        )
+
+    @app.post("/login")
+    def do_login():
+        role = (request.form.get("role") or authmod.OPERATOR).strip().lower()
+        password = str(request.form.get("password") or "")[:256]
+        next_path = request.form.get("next") or "/console"
+        result = auth.authenticate(role, password, who=request.remote_addr or "?")
+
+        if not result.ok:
+            store.log("auth_failed", f"{role} from {request.remote_addr}")
+            return (
+                render_template(
+                    "login.html",
+                    event=cfg.server.event_name,
+                    mode=cfg.mode_spec,
+                    missing=auth.missing(),
+                    error=result.reason,
+                    next_path=next_path,
+                ),
+                401,
+            )
+
+        session.clear()
+        session[ROLE_KEY] = result.role
+        store.log("auth_ok", f"{result.role} from {request.remote_addr}")
+        # Only ever redirect somewhere inside this application.
+        if not next_path.startswith("/") or next_path.startswith("//"):
+            next_path = "/console"
+        return redirect(next_path)
+
+    @app.post("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("login"))
+
+    def wants_json() -> bool:
+        return "application/json" in (request.headers.get("Accept") or "")
+
+    @app.before_request
+    def same_origin_only():
+        """Reject cross site state changing requests.
+
+        The session cookie is SameSite=Strict, which already stops a browser
+        sending it from another site. This is the second layer, for anything
+        that reaches the server another way.
+        """
+        if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+            return None
+        origin = request.headers.get("Origin")
+        if origin is None:
+            return None
+        allowed = {request.host_url.rstrip("/")}
+        if origin.rstrip("/") not in allowed:
+            return jsonify({"error": "Cross site request refused."}), 403
+        return None
+
+    @app.after_request
+    def security_headers(response):
+        # No inline script is used anywhere, so the policy can be strict.
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; "
+            "base-uri 'none'; object-src 'none'",
+        )
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    # ---------------------------------------------------------- participants
+
+    @app.get("/")
+    def form():
+        team = clean(request.args.get("team"), MAX_TEAM)
+        available = scoreboard.available_for(team) if team else list(scoreboard.challenges)
+        if not team:
+            available = [c for c in scoreboard.challenges if not c.requires]
+        return render_template(
+            "form.html",
+            event=cfg.server.event_name,
+            team=team,
+            challenges=available,
+            frequency=cfg.frequency_label,
+            open=scoreboard.open,
+            result=None,
+        )
+
+    @app.post("/submit")
+    def submit():
+        team = clean(request.form.get("team"), MAX_TEAM)
+        challenge_id = clean(request.form.get("challenge"), 64)
+        answer = clean(request.form.get("answer"), MAX_ANSWER)
+
+        result = scoreboard.submit(team, challenge_id, answer)
+        controller.announce_all(msg.for_result(result))
+
+        if wants_json():
+            return jsonify(result.as_dict())
+
+        available = scoreboard.available_for(team) if team else []
+        return render_template(
+            "form.html",
+            event=cfg.server.event_name,
+            team=team,
+            challenges=available,
+            frequency=cfg.frequency_label,
+            open=scoreboard.open,
+            result=result,
+        )
+
+    @app.post("/checkin")
+    def checkin():
+        team = clean(request.form.get("team"), MAX_TEAM)
+        if team:
+            store.ensure_team(team)
+            controller.announce(msg.check_in(team))
+        return redirect(url_for("form", team=team))
+
+    @app.post("/hint")
+    def hint():
+        payload = request.get_json(silent=True) or request.form
+        team = clean(payload.get("team"), MAX_TEAM)
+        challenge_id = clean(payload.get("challenge"), 64)
+        try:
+            index = int(payload.get("index", 0))
+        except (TypeError, ValueError):
+            index = 0
+
+        granted, text, cost = scoreboard.take_hint(team, challenge_id, index)
+        if granted:
+            challenge = scoreboard.challenges.require(challenge_id)
+            controller.announce(msg.hint(team, challenge.title, text))
+        return jsonify({"granted": granted, "text": text, "cost": cost})
+
+    @app.get("/scoreboard")
+    def scoreboard_page():
+        return render_template(
+            "scoreboard.html",
+            event=cfg.server.event_name,
+            standings=scoreboard.standings(),
+            total=scoreboard.challenges.total_points(),
+        )
+
+    @app.get("/api/board")
+    def api_board():
+        team = clean(request.args.get("team"), MAX_TEAM)
+        return jsonify(
+            {
+                "team": team,
+                "open": scoreboard.open,
+                "board": scoreboard.board_for(team),
+                "standings": [
+                    {"team": n, "score": s} for n, s in scoreboard.standings()
+                ],
+            }
+        )
+
+    @app.get("/healthz")
+    def healthz():
+        return jsonify({"ok": True, "event": cfg.server.event_name})
+
+    # --------------------------------------------------------------- console
+
+    @app.get("/console")
+    @console_only
+    def console():
+        return render_template(
+            "console.html",
+            event=cfg.server.event_name,
+            callsign=cfg.callsign or "no call sign",
+            frequency=cfg.frequency_label,
+            service=cfg.profile.label,
+            can_transmit=cfg.can_transmit,
+            mode=cfg.mode_spec,
+            role=current_role(),
+        )
+
+    @app.get("/api/state")
+    @console_only
+    def api_state():
+        state = controller.status()
+        state["standings"] = [
+            {"team": n, "score": s} for n, s in scoreboard.standings()
+        ]
+        state["net_accepting"] = scoreboard.open
+        return jsonify(state)
+
+    @app.post("/api/arm")
+    @console_only
+    def api_arm():
+        controller.arm()
+        return jsonify({"armed": True})
+
+    @app.post("/api/disarm")
+    @console_only
+    def api_disarm():
+        controller.disarm()
+        return jsonify({"armed": False})
+
+    @app.post("/api/hold")
+    @console_only
+    def api_hold():
+        payload = request.get_json(silent=True) or {}
+        on = bool(payload.get("on", True))
+        controller.hold(on)
+        return jsonify({"held": on})
+
+    @app.post("/api/stop")
+    @console_only
+    def api_stop():
+        payload = request.get_json(silent=True) or {}
+        controller.emergency_stop(str(payload.get("reason", "console")))
+        return jsonify({"stopped": True})
+
+    @app.post("/api/clear")
+    @console_only
+    def api_clear():
+        return jsonify({"removed": controller.clear_queue()})
+
+    @app.post("/api/say")
+    @console_only
+    def api_say():
+        payload = request.get_json(silent=True) or request.form
+        text = clean(payload.get("text"), MAX_SAY)
+        if not text:
+            return jsonify({"error": "Nothing to say."}), 400
+        return jsonify({"queued": controller.announce(msg.operator(text))})
+
+    @app.post("/api/net")
+    @console_only
+    def api_net():
+        payload = request.get_json(silent=True) or request.form
+        action = (payload.get("action") or "").strip()
+
+        if action == "open":
+            scoreboard.reopen()
+            return jsonify({"queued": controller.open_net(), "open": True})
+        if action == "close":
+            scoreboard.close()
+            return jsonify({"queued": controller.close_net(), "open": False})
+        if action == "standings":
+            return jsonify(
+                {"queued": controller.announce(msg.standings(scoreboard.standings()))}
+            )
+        if action == "time":
+            try:
+                minutes = int(payload.get("minutes", 15))
+            except (TypeError, ValueError):
+                minutes = 15
+            return jsonify({"queued": controller.announce(msg.time_remaining(minutes))})
+        return jsonify({"error": f"Unknown net action: {action or 'none'}"}), 400
+
+    @app.post("/api/identify")
+    @console_only
+    def api_identify():
+        record = controller.tx.identify_now()
+        controller._record(record)
+        return jsonify(record.as_dict())
+
+    # ----------------------------------------------------------- admin portal
+
+    @app.get("/admin")
+    @admin_only
+    def admin_portal():
+        return render_template(
+            "admin.html",
+            event=cfg.server.event_name,
+            cfg=cfg,
+            mode=cfg.mode_spec,
+            modes=[modes.get(n) for n in modes.names()],
+            service=bands.SERVICES.get(cfg.profile.name),
+            channel=cfg.channel,
+            channels=bands.for_service(cfg.profile.name),
+            integrity=bands.integrity_report(),
+            auth_failures=auth.failed_attempts(),
+        )
+
+    @app.get("/api/admin/state")
+    @admin_only
+    def api_admin_state():
+        return jsonify(
+            {
+                "mode": cfg.mode,
+                "mode_banner": cfg.mode_spec.banner,
+                "service": cfg.profile.name,
+                "service_label": cfg.profile.label,
+                "channel": cfg.station.channel,
+                "channel_detail": cfg.frequency_label,
+                "callsign": cfg.callsign,
+                "operator": cfg.station.operator,
+                "radio_model": cfg.station.radio_model,
+                "certified_radio": cfg.station.certified_radio,
+                "can_transmit": cfg.can_transmit,
+                "integrity": bands.integrity_report(),
+                "auth_failures": auth.failed_attempts(),
+            }
+        )
+
+    @app.get("/api/admin/bands")
+    @admin_only
+    def api_admin_bands():
+        """The permitted plan, read only. There is no endpoint that adds to it."""
+        return jsonify(
+            {
+                "services": [
+                    {
+                        "name": s.name,
+                        "label": s.label,
+                        "licence": s.licence_detail,
+                        "equipment": s.certification_detail,
+                        "public": s.public,
+                    }
+                    for s in bands.SERVICES.values()
+                ],
+                "channels": [
+                    {
+                        "key": c.key,
+                        "service": c.service,
+                        "label": c.label,
+                        "rx_mhz": c.rx_mhz,
+                        "tx_mhz": c.tx_mhz,
+                        "max_watts": c.max_watts,
+                        "repeater": c.is_repeater,
+                        "note": c.note,
+                    }
+                    for c in bands.CHANNELS
+                ],
+                "editable": False,
+                "note": (
+                    "This plan is compiled into the program. There is no endpoint "
+                    "that adds, edits, or removes a channel."
+                ),
+            }
+        )
+
+    @app.post("/api/admin/channel")
+    @admin_only
+    def api_admin_channel():
+        """Change the channel at run time, within the plan and within the service.
+
+        This is the only setting the portal can change while the station is up,
+        and it can only ever move to another channel that is already permitted.
+        """
+        payload = request.get_json(silent=True) or request.form
+        key = (payload.get("channel") or "").strip()
+
+        found = bands.channel(key)
+        if found is None:
+            return (
+                jsonify(
+                    {
+                        "error": f"'{key}' is not in the band plan.",
+                        "detail": bands.describe_frequency_safe(key),
+                    }
+                ),
+                400,
+            )
+        if found.service != cfg.profile.name:
+            return (
+                jsonify(
+                    {
+                        "error": (
+                            f"{found.label} belongs to "
+                            f"{bands.SERVICES[found.service].label}, but this "
+                            f"station is operating under {cfg.profile.label}."
+                        )
+                    }
+                ),
+                400,
+            )
+
+        previous = cfg.station.channel
+        cfg.station.channel = found.key
+        store.log("channel_changed", f"{previous or 'none'} -> {found.key}")
+        return jsonify({"channel": found.key, "detail": found.describe()})
+
+    # ------------------------------------------------------- flight plans
+
+    @app.get("/flightplan")
+    def flightplan_form():
+        team = clean(request.args.get("team"), MAX_TEAM)
+        return render_template(
+            "flightplan.html",
+            event=cfg.server.event_name,
+            team=team,
+            plans=plans.for_team(team) if team else [],
+            types=fp.TYPES,
+            rules=fp.RULES,
+            error="",
+            filed=None,
+        )
+
+    @app.post("/flightplan")
+    def file_flightplan():
+        team = clean(request.form.get("team"), MAX_TEAM)
+        if not team:
+            return _plan_page(team, "Put your team name in first."), 400
+
+        raw = {
+            "callsign": clean(request.form.get("callsign"), 16),
+            "aircraft_type": clean(request.form.get("aircraft_type"), 8),
+            "rules": clean(request.form.get("rules"), 4),
+            "departure": clean(request.form.get("departure"), 8),
+            "destination": clean(request.form.get("destination"), 8),
+            "cruise_altitude_ft": clean(request.form.get("cruise_altitude_ft"), 8),
+            "route": clean(request.form.get("route"), 120),
+            "souls_on_board": clean(request.form.get("souls_on_board"), 4),
+            "remarks": clean(request.form.get("remarks"), fp.MAX_REMARKS),
+        }
+        try:
+            parsed = fp.parse(raw, team=team)
+            filed = plans.submit(parsed)
+        except fp.FlightPlanError as exc:
+            # The store rate limits filing, so a flood comes back as 429 rather
+            # than 400. A competitor gets told to wait, not that they got the
+            # form wrong.
+            status = 429 if "Too many" in str(exc) else 400
+            return _plan_page(team, str(exc)), status
+
+        store.ensure_team(team)
+        if wants_json():
+            return jsonify(filed.as_dict())
+        return _plan_page(team, "", filed)
+
+    def _plan_page(team, error, filed=None):
+        return render_template(
+            "flightplan.html",
+            event=cfg.server.event_name,
+            team=team,
+            plans=plans.for_team(team) if team else [],
+            types=fp.TYPES,
+            rules=fp.RULES,
+            error=error,
+            filed=filed,
+        )
+
+    @app.get("/api/flightplans")
+    def api_flightplans():
+        """A team sees only its own plans. An operator sees all of them."""
+        if has_role(authmod.OPERATOR):
+            return jsonify({"plans": [p.as_dict() for p in plans.all()]})
+        team = clean(request.args.get("team"), MAX_TEAM)
+        if not team:
+            return jsonify({"plans": []})
+        return jsonify({"plans": [p.as_dict() for p in plans.for_team(team)]})
+
+    @app.post("/api/flightplans/<plan_id>/status")
+    @console_only
+    def api_plan_status(plan_id):
+        payload = request.get_json(silent=True) or request.form
+        status = clean(payload.get("status"), 16).lower()
+        reason = clean(payload.get("reason"), 120)
+
+        if status not in (fp.ACCEPTED, fp.REJECTED, fp.ACTIVE, fp.CLOSED, fp.PENDING):
+            return jsonify({"error": f"Unknown status '{status}'."}), 400
+
+        plan = plans.set_status(clean(plan_id, 16), status, reason)
+        if plan is None:
+            return jsonify({"error": "No such flight plan."}), 404
+
+        # Reading an accepted plan back on the air is the point of the exercise.
+        if status == fp.ACCEPTED:
+            controller.announce(
+                msg.atc(
+                    f"{plan.callsign}, {cfg.atc.facility}. Flight plan on file, "
+                    f"{plan.rules}, {plan.departure} to {plan.destination}, "
+                    f"cruise {plan.cruise_altitude_ft:,} feet."
+                )
+            )
+        return jsonify(plan.as_dict())
+
+    @app.get("/api/atc/state")
+    @console_only
+    def api_atc_state():
+        state = {
+            "atc": atc.status() if atc else {"backend": "not running"},
+            "simulator": simulator.health() if simulator else {"status": "not running"},
+            "plans": [p.as_dict() for p in plans.all()],
+        }
+        if station is not None:
+            state["health"] = station.health()
+        return jsonify(state)
+
+    @app.post("/api/atc/say")
+    @console_only
+    def api_atc_say():
+        """Ask the ATC component for a reply, as if a pilot had said this.
+
+        The operator can exercise the ATC path without a radio, which is what
+        test mode is for. The reply goes through the same validation.
+        """
+        if atc is None:
+            return jsonify({"error": "The ATC component is not running."}), 400
+        heard = clean((request.get_json(silent=True) or request.form).get("heard"), 200)
+        state = simulator.current() if simulator else None
+        context = {"runway": cfg.atc.default_runway}
+        if state is not None:
+            context.update(
+                {"phase": state.phase(), "altitude_ft": state.altitude_ft,
+                 "heading_deg": state.heading_deg,
+                 "groundspeed_kt": state.groundspeed_kt,
+                 "on_ground": state.on_ground}
+            )
+        reply = atc.respond(heard, context)
+        if reply.allowed:
+            controller.announce(msg.atc(reply.text))
+            store.log("atc_reply", f"{reply.intent}: {reply.text[:120]}")
+        else:
+            store.log("atc_refused", f"{reply.reason}: {reply.detail[:160]}")
+        return jsonify(
+            {"allowed": reply.allowed, "intent": reply.intent,
+             "text": reply.text, "reason": reply.reason, "detail": reply.detail}
+        )
+
+    @app.get("/api/admin/radiotest")
+    @admin_only
+    def api_radiotest():
+        from .. import radiotest
+
+        transmitter = getattr(controller, "tx", None)
+        return jsonify(radiotest.run_checks(cfg, transmitter).as_dict())
+
+    @app.get("/api/admin/platform")
+    @admin_only
+    def api_platform():
+        from .. import platformsupport
+
+        return jsonify(platformsupport.summary())
+
+    @app.get("/api/log")
+    @console_only
+    def api_log():
+        return jsonify(
+            {
+                "transmissions": store.transmissions(limit=200),
+                "log": store.log_entries(limit=200),
+            }
+        )
+
+    @app.get("/api/export")
+    @console_only
+    def api_export():
+        return Response(
+            store.export_json(),
+            mimetype="application/json",
+            headers={"Content-Disposition": "attachment; filename=net-log.json"},
+        )
+
+    return app

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ event }} console</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+<div class="panel">
+  <div class="rack">
+    <div class="engraved">Net control</div>
+    <div class="ident-block">
+      <div class="callsign">{{ callsign or 'NO CALL SIGN' }}</div>
+      <div class="sub">{{ service }}{% if frequency %} &middot; {{ frequency }}{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="top">
+    <div class="lampbox">
+      <div id="lamp" class="lamp"></div>
+      <div class="engraved">Transmit</div>
+      <div id="lamp-caption" class="caption">standing by</div>
+    </div>
+
+    <div class="display">
+      <div class="row"><span class="engraved">Identification due</span><span id="id-clock" class="value">--</span></div>
+      <div class="row"><span class="engraved">Queue</span><span id="queue" class="value">0</span></div>
+      <div class="row"><span class="engraved">Duty cycle</span><span id="duty" class="value">0 s</span></div>
+      <div class="row"><span class="engraved">Dropped</span><span id="dropped" class="value">0</span></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="arm" class="btn">Arm transmitter</button>
+    <button id="disarm" class="btn">Disarm</button>
+    <button id="hold" class="btn">Hold net</button>
+    <button id="identify" class="btn">Identify now</button>
+    <button id="clear" class="btn">Clear queue</button>
+    <button id="stop" class="btn danger">Emergency stop</button>
+  </div>
+
+  <div class="controls">
+    <button id="net-open" class="btn">Open net</button>
+    <button id="net-close" class="btn">Close net</button>
+    <button id="net-standings" class="btn">Read standings</button>
+    <a class="btn link" href="/api/export">Download the log</a>
+  </div>
+
+  <div class="say">
+    <label class="engraved" for="say-text">Say something as net control</label>
+    <input id="say-text" autocomplete="off" placeholder="All stations, stand by.">
+    <button id="say" class="btn">Transmit</button>
+  </div>
+
+  <div class="traffic">
+    <div class="engraved">Traffic</div>
+    <ul id="traffic"></ul>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='console.js') }}"></script>
+</body>
+</html>

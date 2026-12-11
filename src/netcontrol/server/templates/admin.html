@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ event }} administration</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+<div class="panel">
+  <div class="rack">
+    <div>
+      <div class="engraved">Administration</div>
+      <div class="sub">{{ event }}</div>
+    </div>
+    <div class="ident-block">
+      <div class="callsign">{{ mode.label }}</div>
+      <div class="sub">{{ cfg.callsign or 'no call sign' }}</div>
+    </div>
+  </div>
+
+  <p class="caption">{{ mode.banner }}</p>
+
+  <div class="display">
+    <div class="row"><span class="engraved">Service</span><span class="value">{{ cfg.profile.label }}</span></div>
+    <div class="row"><span class="engraved">Channel</span><span class="value">{{ cfg.station.channel or 'none' }}</span></div>
+    <div class="row"><span class="engraved">Frequency</span><span class="value">{{ cfg.frequency_label or 'not selected' }}</span></div>
+    <div class="row"><span class="engraved">Radio</span><span class="value">{{ cfg.station.radio_model or 'not stated' }}</span></div>
+    <div class="row"><span class="engraved">Certified</span><span class="value {{ '' if cfg.station.certified_radio else 'bad' }}">{{ 'asserted' if cfg.station.certified_radio else 'no' }}</span></div>
+    <div class="row"><span class="engraved">Can transmit</span><span class="value {{ 'warn' if cfg.can_transmit else '' }}">{{ 'yes' if cfg.can_transmit else 'no' }}</span></div>
+    <div class="row"><span class="engraved">Failed sign ins</span><span class="value {{ 'warn' if auth_failures else '' }}">{{ auth_failures }}</span></div>
+  </div>
+
+  {% if service %}
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">What this service requires of you</div>
+    <p class="caption"><strong>Licence.</strong> {{ service.licence_detail }}</p>
+    <p class="caption"><strong>Equipment.</strong> {{ service.certification_detail }}</p>
+    <p class="caption" style="color:#ffc94a">
+      No software can verify either of these. They are your responsibility.
+    </p>
+  </div>
+  {% endif %}
+
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">Channel</div>
+    <p class="caption">
+      Only channels already permitted for this service appear here. There is no
+      field for a frequency, and no endpoint that adds one.
+    </p>
+    <div class="say">
+      <select id="channel" style="flex:1;padding:.6rem;background:#101a14;color:#7dd3a0;border:1px solid #000">
+        {% for c in channels %}
+          <option value="{{ c.key }}" {% if channel and c.key == channel.key %}selected{% endif %}>
+            {{ c.describe() }}{% if c.is_repeater %} [repeater input]{% endif %}
+          </option>
+        {% endfor %}
+      </select>
+      <button id="set-channel" class="btn">Set channel</button>
+    </div>
+    <p id="channel-result" class="caption"></p>
+  </div>
+
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">Flight plans</div>
+    <p class="caption">
+      A plan is not visible to the ATC component until it is accepted. Accepting
+      one reads it back on the air.
+    </p>
+    <table id="plans" class="plans"></table>
+  </div>
+
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">ATC and simulator</div>
+    <div class="row"><span class="engraved">ATC backend</span><span id="atc-backend" class="value">--</span></div>
+    <div class="row"><span class="engraved">Vocabulary</span><span id="atc-vocab" class="value">--</span></div>
+    <div class="row"><span class="engraved">Replies</span><span id="atc-replies" class="value">--</span></div>
+    <div class="row"><span class="engraved">Refusals</span><span id="atc-refusals" class="value">--</span></div>
+    <div class="row"><span class="engraved">Simulator</span><span id="sim-status" class="value">--</span></div>
+    <div class="row"><span class="engraved">Aircraft</span><span id="sim-state" class="value">--</span></div>
+    <div class="say" style="margin-top:.8rem">
+      <input id="atc-heard" autocomplete="off"
+             placeholder="Say something as a pilot, for example: N172SP requesting clearance">
+      <button id="atc-send" class="btn">Send to ATC</button>
+    </div>
+    <p id="atc-result" class="caption"></p>
+  </div>
+
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">Radio check</div>
+    <button id="run-radiotest" class="btn">Run the radio check</button>
+    <ul id="radiotest"></ul>
+  </div>
+
+  <div class="traffic" style="margin-top:1rem">
+    <div class="engraved">Integrity</div>
+    <p class="caption">
+      Fingerprints of the files that decide what may go on the air. If one of
+      these changes and you did not change it, stop and find out why.
+    </p>
+    <ul>
+      {% for name, digest in integrity.items() %}
+        <li>{{ name }} &nbsp; {{ digest }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="controls" style="margin-top:1rem">
+    <a class="btn link" href="/console">Operator console</a>
+    <a class="btn link" href="/api/admin/bands">Full band plan</a>
+    <a class="btn link" href="/api/export">Download the log</a>
+    <form method="post" action="/logout" style="display:inline">
+      <button class="btn" type="submit">Sign out</button>
+    </form>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='admin.js') }}"></script>
+<script>
+document.getElementById("set-channel").addEventListener("click", async () => {
+  const key = document.getElementById("channel").value;
+  const out = document.getElementById("channel-result");
+  const response = await fetch("/api/admin/channel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ channel: key }),
+  });
+  const data = await response.json();
+  if (data.error) {
+    out.style.color = "#ff5a4a";
+    out.textContent = data.error + (data.detail ? " " + data.detail : "");
+  } else {
+    out.style.color = "#7dd3a0";
+    out.textContent = "Now on " + data.detail;
+  }
+});
+</script>
+</body>
+</html>
