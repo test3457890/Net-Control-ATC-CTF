@@ -72,6 +72,16 @@ def capture():
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('console', lambda msg: errors.append(msg.text) if msg.type=='error' else None)
             page.goto(base+'/login?next=/admin')
+            page.keyboard.press('Tab')
+            skip = page.get_by_role('link', name='Skip to workspace')
+            expect(skip).to_be_focused()
+            assert skip.evaluate("(node) => getComputedStyle(node).outlineStyle !== 'none'")
+            page.keyboard.press('Enter')
+            expect(page.locator('#workspace')).to_be_focused()
+            page.select_option('#role','admin'); page.fill('#password','incorrect-demo-password')
+            page.get_by_role('button',name='Sign in',exact=True).click()
+            expect(page.get_by_role('alert')).to_be_visible()
+            errors[:] = [error for error in errors if "401" not in error]
             page.select_option('#role','admin'); page.fill('#password',secret)
             page.get_by_role('button',name='Sign in',exact=True).click()
 
@@ -82,6 +92,16 @@ def capture():
             # Channel handler must load under the original strict CSP.
             page.locator('#set-channel').click()
             expect(page.locator('#channel-result')).to_contain_text('Now on')
+            expect(page.get_by_role('region', name='Flight progress, scrollable table')).to_be_visible()
+            contrast = page.locator('.workstation-nav a').first.evaluate("""(node) => {
+                const luminance = (color) => color.match(/[0-9]+/g).slice(0,3).map(Number)
+                  .map((v) => v/255).map((v) => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4)
+                  .reduce((sum,v,i) => sum + v*[.2126,.7152,.0722][i], 0);
+                const fg = luminance(getComputedStyle(node).color);
+                const bg = luminance(getComputedStyle(node.parentElement).backgroundColor);
+                return (Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05);
+            }""")
+            assert contrast >= 4.5, f"Navigation contrast {contrast:.2f}"
             page.screenshot(path=str(out/'01-exercise-control.png'),full_page=True)
             page.goto(base+'/console')
             expect(page.locator('#lamp-caption')).not_to_have_text('standing by')

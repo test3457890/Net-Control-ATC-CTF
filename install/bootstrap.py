@@ -69,7 +69,7 @@ def make_venv(env: Path) -> bool:
 def pip_install(env: Path, args: list[str]) -> bool:
     command = [str(venv_python(env)), "-m", "pip", "install", "--quiet", *args]
     try:
-        subprocess.run(command, check=True, cwd=ROOT)
+        subprocess.run(command, check=True, cwd=ROOT, timeout=600)
         return True
     except subprocess.CalledProcessError as exc:
         say("stop", f"pip failed: {exc}")
@@ -78,6 +78,9 @@ def pip_install(env: Path, args: list[str]) -> bool:
         return False
     except OSError as exc:
         say("stop", f"Could not run pip: {exc}")
+        return False
+    except subprocess.TimeoutExpired:
+        say("stop", "Dependency installation timed out. Check connectivity and retry.")
         return False
 
 
@@ -100,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     if not check_python():
         return 1
 
-    env = Path(args.venv)
+    env = Path(args.venv).resolve()
     if not make_venv(env):
         return 1
 
@@ -113,13 +116,19 @@ def main(argv: list[str] | None = None) -> int:
 
     python = venv_python(env)
 
+    config = ROOT / "config" / "station.toml"
     if not args.no_config:
-        config = ROOT / "config" / "station.toml"
         if config.exists():
             say("ok", f"Configuration already present at {config}")
         else:
-            subprocess.run([str(python), "-m", "netcontrol", "init", str(ROOT)],
-                           check=False, cwd=ROOT)
+            result = subprocess.run([str(python), "-m", "netcontrol", "init", str(ROOT)],
+                                    cwd=ROOT)
+            if result.returncode != 0:
+                say("stop", "Starter configuration could not be created.")
+                return 1
+    elif not config.exists():
+        say("ok", "Dependencies installed; local configuration was skipped.")
+        return 0
 
     print()
     say("", "Checking the installation")

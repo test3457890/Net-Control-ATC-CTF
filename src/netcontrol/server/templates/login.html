@@ -7,7 +7,7 @@
 </head>
 <body>
 {% include "workstation.html" %}
-<main id="workspace" class="panel login-panel">
+<main id="workspace" class="panel login-panel" tabindex="-1">
   <div class="rack">
     <div class="engraved">Restricted</div>
     <div class="ident-block"><div class="sub">{{ mode.label }}</div></div>
@@ -22,7 +22,7 @@
     </p>
   {% endif %}
 
-  {% if error %}<p class="caption">{{ error }}</p>{% endif %}
+  {% if error %}<p class="caption" role="alert">{{ error }}</p>{% endif %}
 
   <form method="post" action="/login" class="say login-form">
     <input type="hidden" name="next" value="{{ next_path }}">

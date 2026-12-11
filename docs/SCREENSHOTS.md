@@ -1,6 +1,6 @@
 # Application screenshots
 
-These are captures of the running local Demo application using disposable data, the fictional Cedar Training Sector, Demo Crew, and SIM172. They are not design mockups, live ATC traffic, or hardware acceptance evidence.
+These are captures of the running local Demo application using disposable data, the fictional Cedar Training Sector, Demo Crew, and SIM172. The browser job on [the workstation pull request](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1/checks) regenerates all four captures in the `demo-screenshots` artifact for each reviewed revision. Use the artifact for revision-specific evidence.
 
 ## Exercise control
 
@@ -26,4 +26,4 @@ python -m playwright install chromium
 python scripts/capture_screenshots.py
 ```
 
-Use the project's activated virtual environment. `CHROMIUM_PATH` optionally selects an existing browser binary. The script creates a temporary local station, generates an ephemeral password, captures the application and checks desktop and mobile routes for browser errors and horizontal overflow. It does not connect to a simulator or radio. Inspect the images for private data before committing new captures.
+Use the project's activated virtual environment. `CHROMIUM_PATH` optionally selects an existing browser binary. The script creates a temporary local station with an ephemeral password, captures the application and checks keyboard entry, a sign-in error, navigation contrast, desktop and mobile routes, console errors, and overflow. It uses Demo fixtures. Inspect images for private data before publishing them.

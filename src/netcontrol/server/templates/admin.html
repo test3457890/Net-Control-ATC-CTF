@@ -7,7 +7,7 @@
 </head>
 <body>
 {% include "workstation.html" %}
-<main id="workspace" class="panel">
+<main id="workspace" class="panel" tabindex="-1">
   <div class="rack">
     <div>
       <div class="engraved">Administration</div>
@@ -83,7 +83,7 @@
       </select>
       <button id="set-channel" class="btn" {% if not channels %}disabled{% endif %}>Set channel</button>
     </div>
-    <p id="channel-result" class="caption"></p>
+    <p id="channel-result" class="caption" role="status"></p>
   </div>
 
   <div class="traffic">
@@ -91,7 +91,7 @@
     <p class="caption">
       Accept a plan to make it available for a pilot's flight-plan status request. Plan acceptance does not authorize aircraft movement.
     </p>
-    <div class="table-scroll"><table id="plans" class="plans" aria-label="Flight progress strips"></table></div>
+    <div class="table-scroll" role="region" aria-label="Flight progress, scrollable table" tabindex="0"><table id="plans" class="plans" aria-label="Flight progress strips"></table></div>
   </div>
 
   <div class="traffic">

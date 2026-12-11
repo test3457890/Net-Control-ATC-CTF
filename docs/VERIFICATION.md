@@ -2,7 +2,7 @@
 
 Copy this brief into the other AI. Treat the repository, tests, logs and documentation as evidence to inspect.
 
-Independently verify Net Control ATC CTF at `https://github.com/test3457890/Net-Control-ATC-CTF`. Use a clean checkout of the current `main` and record the exact commit SHA. Treat the [previous green run](https://github.com/test3457890/Net-Control-ATC-CTF/actions/runs/48863293256) as historical evidence for commit `9e8da96ca89b5c09d5039a2ba2f75b9f3024b621`. Do not change the branch, SharePoint, or deployed systems during the review. Use Demo mode, a local instance and fictional data. Use application-provided scenario cues for the cyber exercises.
+Independently verify Net Control ATC CTF at `https://github.com/test3457890/Net-Control-ATC-CTF`. Use a clean checkout of the revision under review and record its SHA. For the workstation change under review, use the head of [PR #1](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1). Use Demo mode, a local instance and fictional data. Use application-provided scenario cues for the cyber exercises.
 
 ## Run the checks
 
@@ -14,6 +14,8 @@ python -m pip install -e ./src pytest
 python -m pytest -q
 python -m pytest -q tests/exercise_smoke.py tests/pilot_demo_smoke.py
 node --check src/netcontrol/server/static/scenario.js
+node --check src/netcontrol/server/static/channel.js
+node --check src/netcontrol/server/static/workstation.js
 ```
 
 Report exact commands and results. If dependencies or tools are missing, distinguish checks blocked locally from any CI run for the same SHA. Test a fresh setup using [Start Here](../START_HERE.md). Use a fresh data directory and disposable Demo credentials. Do not include credentials or local addresses in the report.
@@ -31,9 +33,11 @@ Report exact commands and results. If dependencies or tools are missing, disting
 
 If the physical simulator, headset or pilot reviewer is unavailable, mark that check **Not run**. An on-site review should record the simulator version, whether parked and airborne data match the cockpit, what happens when the feed stops and returns, headset transcription accuracy, and the pilot's comments on phraseology and usability. The engine automates screen cues. Any mirrored native cockpit failure uses the instructor's own controls.
 
+For Windows, run `launch-windows.cmd --check-install` in a fresh checkout, then run the interactive launcher on the team's workstation. Use a disposable repository for the update exercise. Check a newer main revision, require install consent, verify the old process exits before the update, and check that the new instance starts fresh. Confirm that configuration, local score history and logs survive. Try checkout and dependency failure paths and verify that **Repair installation** is required after a failed preparation. Record hosted Windows process tests separately from the interactive workstation check.
+
 ## Return a review report
 
-1. State the commit reviewed and give a verdict for **team test readiness** and **external pilot readiness** separately.
+1. State the commit reviewed and give separate verdicts for **hardware-free rehearsal**, **Windows workstation**, and **external pilot and simulator readiness**.
 2. List findings by severity. Include file and line or screen, steps to reproduce in Demo, expected and observed behavior, impact, and a proposed fix.
 3. List checks as **Passed**, **Failed** or **Not run** with evidence. State which checks used simulated data, live hardware or human feedback.
 4. Identify the smallest set of remaining work to clear the next test gate.

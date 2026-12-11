@@ -1,0 +1,196 @@
+import http.client
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import venv
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+from netcontrol import auth, updates
+from netcontrol.desktop import StationProcess
+
+
+def wait_ready(station):
+    for _ in range(150):
+        if station.ready():
+            return
+        if not station.running:
+            break
+        time.sleep(0.1)
+    pytest.fail((station.root / "var/launcher.log").read_text(encoding="utf-8"))
+
+
+def request(station, method, path, body=None, *, cookie="", form=False):
+    connection = http.client.HTTPConnection(station.host, station.port, timeout=3)
+    headers = {"Accept": "application/json", "Origin": f"http://127.0.0.1:{station.port}"}
+    if cookie:
+        headers["Cookie"] = cookie
+    if body is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
+        body = urlencode(body) if form else json.dumps(body)
+    try:
+        connection.request(method, path, body, headers)
+        response = connection.getresponse()
+        return response.status, response.getheader("Set-Cookie"), response.read()
+    finally:
+        connection.close()
+
+
+def test_managed_demo_restart_preserves_local_records(tmp_path, monkeypatch):
+    checkout = tmp_path / "disposable checkout"
+    root = Path(__file__).resolve().parents[1]
+    shutil.copytree(root / "src", checkout / "src")
+    shutil.copyfile(root / "launch-windows.cmd", checkout / "launch-windows.cmd")
+    monkeypatch.setenv("PYTHONPATH", str(checkout / "src"))
+    folder = checkout / "config"
+    folder.mkdir()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    password = "disposable-demo-password"
+    cfg = folder / "station.toml"
+    cfg.write_text(
+        'mode = "demo"\nexercise = "atc"\ndata_dir = "../var"\n'
+        f'[server]\nport = {port}\n'
+        f'[admin]\nadmin_password_hash = "{auth.hash_password(password)}"\n'
+        '[audio]\noutput_backend = "null"\n[speech]\ntts_backend = "tone"\n',
+        encoding="utf-8",
+    )
+    original_config = cfg.read_bytes()
+    station = StationProcess(checkout)
+    try:
+        station.start()
+        wait_ready(station)
+        # Managed child owns the repository's process lock, regardless of port.
+        with pytest.raises(updates.UpdateError, match="Another local process"):
+            updates.prepare(checkout, sys.executable)
+        with pytest.raises(updates.UpdateError, match="configured port"):
+            StationProcess(checkout).start()
+
+        status, cookie, _ = request(station, "POST", "/login",
+                                    {"role": "admin", "password": password}, form=True)
+        assert status == 302
+        assert cookie
+        cookie = cookie.split(";", 1)[0]
+        status, _, payload = request(station, "POST", "/api/scenario", {"action": "start"}, cookie=cookie)
+        assert status == 200
+        run_id = json.loads(payload)["run_id"]
+        status, _, payload = request(station, "POST", "/submit", {
+            "team": "Demo Crew", "run_id": run_id, "challenge": "atc-similar-callsigns", "answer": "N172SP",
+        }, form=True)
+        assert status == 200 and json.loads(payload)["status"] == "correct"
+        child = station.child
+        station.stop()
+        assert child.returncode == 0
+        data = checkout / "var" / "atc"
+        assert (data / "session.key").exists()
+        credentials = (data / "session.key").read_bytes()
+        log = (checkout / "var" / "launcher.log").read_bytes()
+
+        station.start()
+        wait_ready(station)
+        assert json.loads(request(station, "GET", "/api/scenario")[2])["status"] == "ready"
+        assert not json.loads(request(station, "GET", "/api/board?team=Demo%20Crew")[2])["standings"]
+        assert cfg.read_bytes() == original_config
+        assert (data / "session.key").read_bytes() == credentials
+        assert (checkout / "var" / "launcher.log").read_bytes().startswith(log)
+        from netcontrol.ctf.store import Store
+        records = Store(data / "netcontrol.sqlite3")
+        try:
+            assert any(row["team"] == f"@{run_id}/Demo Crew" for row in records.solves())
+        finally:
+            records.close()
+    finally:
+        station.stop()
+
+
+@pytest.mark.parametrize("failed_phase", ["pip", "netcontrol"])
+def test_repair_marker_survives_failed_preparation(monkeypatch, tmp_path, failed_phase):
+    def fail_given_phase(args, **kwargs):
+        if args[2] == failed_phase:
+            raise subprocess.CalledProcessError(1, args)
+
+    monkeypatch.setattr(updates.subprocess, "run", fail_given_phase)
+    with pytest.raises(updates.UpdateError, match="Repair installation"):
+        updates.prepare(tmp_path, sys.executable)
+    assert updates.recovery_marker(tmp_path).exists()
+    with pytest.raises(updates.UpdateError, match="Repair the installation"):
+        StationProcess(tmp_path).start()
+    monkeypatch.setattr(updates.subprocess, "run", lambda *args, **kwargs: None)
+    updates.prepare(tmp_path, sys.executable)
+    assert not updates.recovery_marker(tmp_path).exists()
+
+
+def test_startup_checks_the_identity_of_the_managed_child(monkeypatch, tmp_path):
+    station = StationProcess(tmp_path)
+    station.identity = "expected identity"
+    station.child = type("Child", (), {"poll": lambda self: None})()
+
+    class ForeignServer:
+        status = 200
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, path):
+            assert (method, path) == ("GET", "/healthz")
+
+        def getresponse(self):
+            return self
+
+        def read(self, _):
+            return b'{"ok": true, "desktop_instance": "independent process"}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("netcontrol.desktop.HTTPConnection", ForeignServer)
+    assert not station.ready()
+
+
+@pytest.mark.skipif(os.environ.get("NETCONTROL_INSTALL_TEST") != "1",
+                    reason="This disposable checkout test installs Python packages")
+def test_actual_source_update_installs_and_validates(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    remote, checkout = tmp_path / "fixture-main", tmp_path / "workstation"
+
+    def git(folder, *args):
+        return subprocess.check_output(["git", *map(str, args)], cwd=folder, text=True).strip()
+
+    git(tmp_path, "init", "-b", "main", remote)
+    git(remote, "config", "user.name", "Demo Reviewer")
+    git(remote, "config", "user.email", "demo@example.invalid")
+    shutil.copytree(root / "src", remote / "src",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "integrity.json"))
+    shutil.copyfile(root / ".gitignore", remote / ".gitignore")
+    git(remote, "add", ".")
+    git(remote, "commit", "-m", "Start fixture")
+    git(tmp_path, "clone", remote, checkout)
+    (checkout / "config").mkdir()
+    config_path = checkout / "config" / "station.toml"
+    config_path.write_text('mode = "demo"\nexercise = "atc"\n', encoding="utf-8")
+    (checkout / "var").mkdir()
+    history = checkout / "var" / "launcher.log"
+    history.write_text("Previous Demo log\n", encoding="utf-8")
+    (remote / "version.txt").write_text("Next fixture version\n", encoding="utf-8")
+    git(remote, "add", "version.txt")
+    git(remote, "commit", "-m", "Advance fixture main")
+    environment = tmp_path / "isolated-python"
+    venv.EnvBuilder(with_pip=True).create(environment)
+    python = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    # Only the origin predicate is replaced; fetch, merge, pip and validate are real.
+    monkeypatch.setattr(updates, "validate_checkout", lambda folder: None)
+    revision = updates.check(checkout)
+    assert revision.available
+    updates.prepare(checkout, str(python), revision)
+    assert git(checkout, "rev-parse", "HEAD") == revision.latest
+    assert git(checkout, "status", "--porcelain") == ""
+    assert config_path.read_text(encoding="utf-8") == 'mode = "demo"\nexercise = "atc"\n'
+    assert history.read_text(encoding="utf-8") == "Previous Demo log\n"
+    assert not updates.recovery_marker(checkout).exists()

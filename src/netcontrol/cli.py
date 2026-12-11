@@ -159,6 +159,9 @@ def cmd_passwd(args) -> int:
 
 def cmd_validate(args) -> int:
     cfg = _load(args)
+    if getattr(args, "desktop_demo", False) and cfg.mode != "demo":
+        print(stop("Select Demo mode before using the desktop launcher."))
+        return 1
     print(heading("Station"))
     for finding in compliance.preflight(cfg):
         print({"ok": ok, "warn": warn, "stop": stop}[finding.level](finding.text))
@@ -547,9 +550,30 @@ def _run_selftest(cfg, args) -> int:
 
 
 def cmd_serve(args) -> int:
+    from . import updates
+    cfg = _load(args)
+    desktop = getattr(args, "desktop_demo", False)
+    root = Path(__file__).resolve().parents[2]
+    checkout = (root / "launch-windows.cmd").is_file()
+    if desktop and (cfg.mode != "demo" or args.arm):
+        print(stop("The desktop launcher starts only unarmed Demo sessions."))
+        return 1
+    try:
+        lock = updates.station_lock(root) if checkout else cfg.data_path / "station.lock"
+        with updates.exclusive(lock):
+            if checkout and updates.recovery_marker(root).exists():
+                print(stop("The installation needs repair. Open the desktop launcher and select Repair installation."))
+                return 1
+            return _serve(args, cfg)
+    except (OSError, updates.UpdateError) as exc:
+        print(stop(str(exc)))
+        return 1
+
+
+def _serve(args, cfg) -> int:
+    import os
     from .server.app import create_app
 
-    cfg = _load(args)
     if args.port:
         cfg.server.port = args.port
 
@@ -580,6 +604,8 @@ def cmd_serve(args) -> int:
         cfg, station.controller, station.scoreboard, station.store,
         plans=station.plans, atc=station.atc, simulator=station.simulator,
         station=station,
+        desktop_instance=os.environ.get("NETCONTROL_DESKTOP_INSTANCE")
+        if getattr(args, "desktop_demo", False) else None,
     )
     base = f"http://{cfg.server.host}:{cfg.server.port}"
 
@@ -604,15 +630,26 @@ def cmd_serve(args) -> int:
     print(_color("  Record these. See docs/SECURITY.md.", DIM))
     print()
 
-    # The Windows desktop supervisor stops this process group with Ctrl+Break.
-    # Translate it into the same graceful close path used by Ctrl+C.
+    # Interactive console shutdown uses the same close path.
     import signal
     if hasattr(signal, "SIGBREAK"):
         def break_handler(signum, frame):
             raise KeyboardInterrupt
         signal.signal(signal.SIGBREAK, break_handler)
     try:
-        app.run(host=cfg.server.host, port=cfg.server.port, threaded=True)
+        if getattr(args, "desktop_demo", False):
+            import threading
+            from werkzeug.serving import make_server
+
+            with make_server(cfg.server.host, cfg.server.port, app, threaded=True) as server:
+                def stop_from_supervisor():
+                    if sys.stdin.readline() in ("stop\n", ""):
+                        server.shutdown()
+
+                threading.Thread(target=stop_from_supervisor, daemon=True).start()
+                server.serve_forever()
+        else:
+            app.run(host=cfg.server.host, port=cfg.server.port, threaded=True)
     except KeyboardInterrupt:  # pragma: no cover
         pass
     finally:
@@ -695,7 +732,9 @@ def build_parser() -> argparse.ArgumentParser:
     def sub(name, help_text):
         return subparsers.add_parser(name, help=help_text, parents=[common])
 
-    sub("validate", "check the station and challenge files").set_defaults(func=cmd_validate)
+    validate = sub("validate", "check the station and challenge files")
+    validate.add_argument("--desktop-demo", action="store_true", help=argparse.SUPPRESS)
+    validate.set_defaults(func=cmd_validate)
 
     band = sub("bands", "list every permitted channel")
     band.add_argument("--service", default="", help="frs, gmrs, or murs")
@@ -737,6 +776,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = sub("serve", "run the event")
     serve.add_argument("--port", type=int, default=0)
+    serve.add_argument("--desktop-demo", action="store_true", help=argparse.SUPPRESS)
     serve.set_defaults(func=cmd_serve)
 
     init = sub("init", "write starter configuration files")
