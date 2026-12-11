@@ -30,3 +30,8 @@ li { margin-bottom: .6rem; }
 .board th, .board td { border-bottom: 1px solid var(--rule); padding: .45rem; text-align: left; }
 footer { margin-top: 1.2rem; border-top: 2px solid var(--rule); padding-top: .7rem; font-size: .85rem; }
 a { color: var(--ink); }
+.scenario-signal {
+  padding: 0.5rem 0.75rem;
+  border-inline-start: 0.75rem solid #ad2027;
+  font-weight: bold;
+}

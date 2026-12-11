@@ -24,6 +24,8 @@ mode = "demo"
 # Optional built-in Demo exercise. Choose atc, flight-sim, or cyber-defense.
 # When selected, it uses its own challenge pack and subdirectory under data_dir.
 # exercise = "atc"
+# Named exercises use automatic cues. Set false for a self-paced tabletop run.
+# timed_scenarios = false
 
 [station]
 # Which radio service this station operates under.

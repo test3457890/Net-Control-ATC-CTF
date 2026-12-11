@@ -250,6 +250,7 @@ class Config:
     simulator: SimulatorSection = field(default_factory=SimulatorSection)
     mode: str = modes.DEFAULT
     exercise: str = ""
+    timed_scenarios: bool = True
     challenges_file: str = "config/challenges.yaml"
     data_dir: str = "var"
     source_path: str = ""
@@ -334,7 +335,7 @@ _SECTIONS: dict[str, type] = {
     "simulator": SimulatorSection,
 }
 
-_TOP_LEVEL = {"challenges_file", "data_dir", "mode", "exercise"}
+_TOP_LEVEL = {"challenges_file", "data_dir", "mode", "exercise", "timed_scenarios"}
 
 EXERCISE_TITLES = {
     "atc": "Cedar Ground ATC",
@@ -405,6 +406,10 @@ def from_dict(data: dict[str, Any]) -> Config:
         if not isinstance(data["exercise"], str):
             raise ConfigError("exercise should be text.")
         cfg.exercise = data["exercise"]
+    if "timed_scenarios" in data:
+        if not isinstance(data["timed_scenarios"], bool):
+            raise ConfigError("timed_scenarios should be true or false.")
+        cfg.timed_scenarios = data["timed_scenarios"]
 
     _validate(cfg)
     if cfg.exercise:

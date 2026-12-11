@@ -20,6 +20,28 @@
 
   <p class="caption">{{ mode.banner }}</p>
 
+  {% if scenario_enabled %}
+  <section class="traffic">
+    <h2 class="engraved">Automatic exercise</h2>
+    <label for="scenario-source">Cue timing</label>
+    <select id="scenario-source">
+      <option value="rehearsal">Timed rehearsal</option>
+      {% if scenario_linked_available %}<option value="simulator">Simulator phase and timing</option>{% endif %}
+    </select>
+    <div id="scenario-controls">
+      <button class="btn" data-scenario-action="start">Start</button>
+      <button class="btn" data-scenario-action="pause">Pause</button>
+      <button class="btn" data-scenario-action="resume">Resume</button>
+      <button class="btn" data-scenario-action="stop">Stop</button>
+      <button class="btn" data-scenario-action="reset">Reset</button>
+    </div>
+    <p id="scenario-state"></p>
+    <p id="scenario-feedback" role="status"></p>
+    <ol id="scenario-history"></ol>
+  </section>
+  <script src="{{ url_for('static', filename='scenario.js') }}" defer></script>
+  {% endif %}
+
   <div class="display">
     <div class="row"><span class="engraved">Service</span><span class="value">{{ cfg.profile.label }}</span></div>
     <div class="row"><span class="engraved">Channel</span><span class="value">{{ cfg.station.channel or 'none' }}</span></div>

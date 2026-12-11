@@ -23,6 +23,7 @@ class ExerciseTest(unittest.TestCase):
                 with self.subTest(exercise=name):
                     cfg = config.from_dict({
                         "mode": "demo", "exercise": name, "data_dir": directory,
+                        "timed_scenarios": False,
                         "audio": {"output_backend": "null"},
                         "speech": {"tts_backend": "tone"},
                     })

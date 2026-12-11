@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from . import atc as atc_mod
 from . import flightplan as fp
+from .scenario import ScenarioRun
 from . import simulator as sim_mod
 from .ai import Generator, build_generator
 from .config import Config
@@ -38,6 +39,7 @@ class Station:
     atc: atc_mod.Controller
     simulator: sim_mod.SimAdapter
     listener: Listener | None = None
+    scenario: ScenarioRun | None = None
 
     def start(self) -> None:
         """Bring up every component, and let each one fail on its own.
@@ -53,6 +55,8 @@ class Station:
             self.simulator.start()
         except Exception as exc:
             self.store.log("simulator_start_failed", f"{type(exc).__name__}: {exc}")
+        if self.scenario is not None:
+            self.scenario.start_worker()
 
         if self.listener is not None:
             try:
@@ -61,6 +65,8 @@ class Station:
                 self.store.log("listener_start_failed", f"{type(exc).__name__}: {exc}")
 
     def stop(self) -> None:
+        if self.scenario is not None:
+            self.scenario.stop_worker()
         if self.listener is not None:
             try:
                 self.listener.stop()
@@ -106,7 +112,6 @@ def build_station(
         challenges = challenges_mod.load(cfg.challenges_file)
 
     store = Store(None if in_memory else cfg.database_path)
-    scoreboard = Scoreboard(challenges, store)
     transmitter = build_transmitter(cfg, realtime=realtime, clock=clock)
     controller = NetController(cfg, transmitter, store=store, clock=clock)
 
@@ -121,10 +126,15 @@ def build_station(
         store.log("simulator_build_failed", f"{type(exc).__name__}: {exc}")
         simulator = sim_mod.NullSim()
 
+    scenario = ScenarioRun(cfg.exercise, simulator, clock=clock, log=store.log) if (
+        cfg.exercise and cfg.timed_scenarios and not cfg.mode_spec.may_key
+    ) else None
+    scoreboard = Scoreboard(challenges, store, scenario=scenario)
+
     listener = None
     if cfg.atc.enabled and cfg.audio.input_backend != "null":
         try:
-            listener = build_listener(cfg, controller, atc, simulator, store)
+            listener = build_listener(cfg, controller, atc, simulator, store, scenario)
         except Exception as exc:
             store.log("listener_build_failed", f"{type(exc).__name__}: {exc}")
 
@@ -140,10 +150,11 @@ def build_station(
         atc=atc,
         simulator=simulator,
         listener=listener,
+        scenario=scenario,
     )
 
 
-def build_listener(cfg, controller, atc, simulator, store) -> Listener:
+def build_listener(cfg, controller, atc, simulator, store, scenario=None) -> Listener:
     """The receive path, with the ATC component wired to it.
 
     What arrives from the radio is transcribed, handed to the ATC controller
@@ -161,6 +172,8 @@ def build_listener(cfg, controller, atc, simulator, store) -> Listener:
     )
 
     def on_heard(text: str) -> None:
+        if scenario and scenario.radio_unavailable():
+            return
         state = simulator.current()
         reply = atc.respond(
             text,

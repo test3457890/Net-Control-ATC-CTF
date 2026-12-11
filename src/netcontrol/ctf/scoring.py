@@ -71,20 +71,23 @@ class Scoreboard:
         store: Store,
         attempt_limit: int = 6,
         attempt_window_s: int = 60,
+        scenario=None,
     ) -> None:
         self.challenges = challenges
         self.store = store
         self.attempt_limit = attempt_limit
         self.attempt_window_s = attempt_window_s
         self.open = True
+        self.scenario = scenario
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------ submission
 
-    def submit(self, team: str, challenge_id: str, answer: str) -> Result:
+    def submit(self, team: str, challenge_id: str, answer: str, run_id=None) -> Result:
         team = team.strip()
         with self._lock:
-            if not self.open:
+            current_run, released, running = self._scope()
+            if not self.open or not running or (run_id is not None and run_id != current_run):
                 return Result(CLOSED, team, challenge_id, message="The net is closed.")
             if not team:
                 return Result(UNKNOWN, team, challenge_id, message="No team name given.")
@@ -95,10 +98,13 @@ class Scoreboard:
                     UNKNOWN, team, challenge_id, message="No such task."
                 )
 
-            self.store.ensure_team(team)
+            if released is not None and challenge_id not in released:
+                return Result(LOCKED, team, challenge_id, message="This exercise cue has not been released.")
+            score_team = self._team_key(team, current_run)
+            self.store.ensure_team(score_team)
 
             if self.attempt_limit and self.store.recent_submission_count(
-                team, self.attempt_window_s
+                score_team, self.attempt_window_s
             ) >= self.attempt_limit:
                 return Result(
                     RATE_LIMITED,
@@ -108,7 +114,7 @@ class Scoreboard:
                     message="Too many attempts. Wait, then try again.",
                 )
 
-            solved = self.store.solved_ids(team)
+            solved = self.store.solved_ids(score_team)
             if challenge_id in solved:
                 return Result(
                     ALREADY,
@@ -126,7 +132,7 @@ class Scoreboard:
                     message="That task is not released to you yet.",
                 )
 
-            used = self.store.attempt_count(team, challenge_id)
+            used = self.store.attempt_count(score_team, challenge_id)
             if challenge.max_attempts and used >= challenge.max_attempts:
                 return Result(
                     NO_ATTEMPTS,
@@ -138,7 +144,7 @@ class Scoreboard:
                 )
 
             correct = challenge.matches(answer)
-            self.store.record_submission(team, challenge_id, answer, correct)
+            self.store.record_submission(score_team, challenge_id, answer, correct)
 
             attempts_left: int | None = None
             if challenge.max_attempts:
@@ -154,9 +160,11 @@ class Scoreboard:
                     message="Negative.",
                 )
 
-            first_blood = not self.store.anyone_solved(challenge_id)
-            self.store.record_solve(team, challenge_id, challenge.points, first_blood)
+            first_blood = not self.store.anyone_solved(challenge_id, self._prefix(current_run))
+            self.store.record_solve(score_team, challenge_id, challenge.points, first_blood)
             unlocked = self.challenges.unlocked_by(challenge_id, solved)
+            if released is not None:
+                unlocked = [card for card in unlocked if card.id in released]
 
             return Result(
                 CORRECT,
@@ -173,24 +181,34 @@ class Scoreboard:
     # ----------------------------------------------------------------- hints
 
     def take_hint(
-        self, team: str, challenge_id: str, index: int
+        self, team: str, challenge_id: str, index: int, run_id=None
     ) -> tuple[bool, str, int]:
         """Returns (granted, text, cost). Cost is zero on a repeat request."""
         with self._lock:
             challenge = self.challenges.get(challenge_id)
             if challenge is None or not 0 <= index < len(challenge.hints):
                 return False, "", 0
+            current_run, released, running = self._scope()
+            if released is not None and (
+                not running or not self.open or not team or run_id != current_run
+                or challenge_id not in released
+                or not set(challenge.requires) <= self.store.solved_ids(self._team_key(team, current_run))
+            ):
+                return False, "", 0
             hint = challenge.hints[index]
-            charged = self.store.take_hint(team, challenge_id, index, hint.cost)
+            charged = self.store.take_hint(self._team_key(team, current_run), challenge_id, index, hint.cost)
             return True, hint.text, hint.cost if charged else 0
 
     # ------------------------------------------------------------- reporting
 
     def board_for(self, team: str) -> list[dict]:
         """What this team may see, with locked tasks marked rather than hidden."""
-        solved = self.store.solved_ids(team) if team else set()
+        current_run, released, _ = self._scope()
+        solved = self.store.solved_ids(self._team_key(team, current_run)) if team else set()
         out = []
         for challenge in self.challenges:
+            if released is not None and challenge.id not in released:
+                continue
             entry = challenge.public()
             entry["solved"] = challenge.id in solved
             entry["available"] = set(challenge.requires) <= solved
@@ -200,11 +218,32 @@ class Scoreboard:
         return out
 
     def available_for(self, team: str) -> list[Challenge]:
-        solved = self.store.solved_ids(team) if team else set()
-        return [c for c in self.challenges.available_to(solved) if c.id not in solved]
+        current_run, released, _ = self._scope()
+        solved = self.store.solved_ids(self._team_key(team, current_run)) if team else set()
+        return [c for c in self.challenges.available_to(solved)
+                if c.id not in solved and (released is None or c.id in released)]
 
     def standings(self) -> list[tuple[str, int]]:
-        return self.store.standings()
+        current_run, _, _ = self._scope()
+        if self.scenario is None:
+            return self.store.standings()
+        prefix = self._prefix(current_run)
+        return [(name[len(prefix):], score) for name, score in self.store.standings()
+                if current_run and name.startswith(prefix)]
+
+    def _scope(self):
+        return self.scenario.access() if self.scenario else ("", None, True)
+
+    def scenario_command(self, action, source):
+        with self._lock:
+            return self.scenario.command(action, source)
+
+    @staticmethod
+    def _prefix(run_id):
+        return f"@{run_id}/" if run_id else ""
+
+    def _team_key(self, team, run_id):
+        return self._prefix(run_id) + team
 
     def close(self) -> None:
         with self._lock:

@@ -14,6 +14,16 @@
     {% if frequency %}<div class="freq">Working {{ frequency }}</div>{% endif %}
   </header>
 
+  {% if scenario %}
+  <section class="box" id="scenario-display" data-team="{{ team }}">
+    <h2 class="legend">Exercise cues</h2>
+    <p id="scenario-state"></p>
+    <ol id="scenario-history" aria-live="polite"></ol>
+    <p id="scenario-signal" class="scenario-signal" hidden></p>
+  </section>
+  <script src="{{ url_for('static', filename='scenario.js') }}" defer></script>
+  {% endif %}
+
   {% if result %}
     <div class="stamp {{ 'ok' if result.correct else 'no' }}">
       {{ result.status.replace('_', ' ') }}
@@ -35,6 +45,7 @@
     <p class="closed">The net is closed. No further submissions are being taken.</p>
   {% else %}
   <form method="post" action="/submit" class="box">
+    {% if scenario %}<input type="hidden" name="run_id" id="scenario-run-id" value="{{ scenario.run_id }}">{% endif %}
     <label class="legend" for="team">Station calling</label>
     <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required>
 
@@ -48,14 +59,14 @@
     <label class="legend" for="answer">Text of message</label>
     <input id="answer" name="answer" placeholder="Your answer" required autocomplete="off">
 
-    <button type="submit">File message</button>
+    <button type="submit" id="file-message">File message</button>
   </form>
   {% endif %}
 
   {% if team %}
     <section class="box">
       <div class="legend">Tasking released to {{ team }}</div>
-      <ul>
+      <ul id="scenario-tasking">
         {% for c in challenges %}
           <li><strong>{{ c.title }}</strong>
             {% if c.on_the_air %}<span class="air">on the air</span>{% endif %}

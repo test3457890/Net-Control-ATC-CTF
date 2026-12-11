@@ -138,10 +138,11 @@ class Store:
             ).fetchall()
         return {r["challenge"] for r in rows}
 
-    def anyone_solved(self, challenge: str) -> bool:
+    def anyone_solved(self, challenge: str, team_prefix: str = "") -> bool:
         with self._lock:
             row = self.db.execute(
-                "SELECT 1 FROM solves WHERE challenge = ? LIMIT 1", (challenge,)
+                "SELECT 1 FROM solves WHERE challenge = ? AND substr(team, 1, ?) = ? LIMIT 1",
+                (challenge, len(team_prefix), team_prefix),
             ).fetchone()
         return row is not None
 

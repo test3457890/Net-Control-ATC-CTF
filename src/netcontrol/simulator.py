@@ -100,6 +100,11 @@ class SimAdapter:
     def current(self) -> AircraftState:
         return self.state
 
+    def fresh_on_ground(self) -> bool | None:
+        if self.status != CONNECTED or not self.updates or self.state.age_s() > self.stale_after_s:
+            return None
+        return self.state.on_ground
+
     def health(self) -> dict:
         age = self.state.age_s()
         status = self.status
@@ -225,10 +230,18 @@ class XPlaneUDP(SimAdapter):
         #: Which dataref actually answered for each field, so the operator can
         #: see what the simulator resolved rather than guessing.
         self.resolved: dict[str, str] = {}
+        self._ground_sample: tuple[float, bool] | None = None
+
+    def fresh_on_ground(self) -> bool | None:
+        sample = self._ground_sample
+        if self.status != CONNECTED or sample is None or time.monotonic() - sample[0] > self.stale_after_s:
+            return None
+        return sample[1]
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
 
     def start(self) -> None:
+        self._ground_sample = None
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._socket.settimeout(1.0)
@@ -303,7 +316,10 @@ class XPlaneUDP(SimAdapter):
             if field_name is None:
                 continue
             if field_name == "on_ground":
+                if value not in (0.0, 1.0):
+                    continue
                 self.state.on_ground = value > 0.5
+                self._ground_sample = (time.monotonic(), self.state.on_ground)
             elif field_name in _METRES_PER_SECOND:
                 self.state.groundspeed_kt = value * MPS_TO_KNOTS
             else:
@@ -337,6 +353,7 @@ class XPlaneUDP(SimAdapter):
                 pass
         self._socket = None
         self.status = DISCONNECTED
+        self._ground_sample = None
 
 
 class _XPlaneHealthMixin:  # pragma: no cover - documentation of intent
@@ -357,6 +374,8 @@ class SimConnectSim(SimAdapter):  # pragma: no cover - Windows and an SDK
         super().__init__(stale_after_s)
         self._sm = None
         self._aq = None
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
 
     def start(self) -> None:
         try:
@@ -372,9 +391,17 @@ class SimConnectSim(SimAdapter):  # pragma: no cover - Windows and an SDK
             self._sm = SimConnect()
             self._aq = AircraftRequests(self._sm, _time=200)
             self.status = CONNECTED
+            self.updates = 0
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, name="netcontrol-sim", daemon=True)
+            self._thread.start()
         except Exception as exc:
             self.status = ERROR
             self.last_error = f"Could not reach the simulator: {exc}"
+
+    def _run(self):
+        while not self._stop.wait(0.25):
+            self.poll()
 
     def poll(self) -> AircraftState:
         if self._aq is None:
@@ -387,7 +414,10 @@ class SimConnectSim(SimAdapter):  # pragma: no cover - Windows and an SDK
             self.state.heading_deg = float(get("PLANE_HEADING_DEGREES_MAGNETIC") or 0.0) * 57.2958
             self.state.groundspeed_kt = float(get("GROUND_VELOCITY") or 0.0)
             self.state.vertical_speed_fpm = float(get("VERTICAL_SPEED") or 0.0)
-            self.state.on_ground = bool(get("SIM_ON_GROUND"))
+            on_ground = get("SIM_ON_GROUND")
+            if on_ground not in (0, 1):
+                raise ValueError("Simulator did not provide a valid ground state.")
+            self.state.on_ground = bool(on_ground)
             self.state.at = time.monotonic()
             self.updates += 1
             self.status = CONNECTED
@@ -397,6 +427,10 @@ class SimConnectSim(SimAdapter):  # pragma: no cover - Windows and an SDK
         return self.state
 
     def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
         try:
             if self._sm is not None:
                 self._sm.exit()

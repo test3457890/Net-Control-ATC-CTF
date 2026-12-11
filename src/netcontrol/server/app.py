@@ -87,6 +87,7 @@ def clean(value, limit: int) -> str:
 def create_app(cfg, controller, scoreboard, store, authenticator=None,
                plans=None, atc=None, simulator=None, station=None) -> Flask:
     app = Flask(__name__)
+    scenario = scoreboard.scenario
 
     # The session cookie is what carries the admin role, so a predictable key is
     # a full authentication bypass: anyone who knows it can mint an admin
@@ -237,9 +238,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.get("/")
     def form():
         team = clean(request.args.get("team"), MAX_TEAM)
-        available = scoreboard.available_for(team) if team else list(scoreboard.challenges)
-        if not team:
-            available = [c for c in scoreboard.challenges if not c.requires]
+        available = scoreboard.available_for(team)
         return render_template(
             "form.html",
             event=cfg.server.event_name,
@@ -248,6 +247,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             frequency=cfg.frequency_label,
             open=scoreboard.open,
             result=None,
+            scenario=scenario.snapshot() if scenario else None,
         )
 
     @app.post("/submit")
@@ -256,7 +256,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         challenge_id = clean(request.form.get("challenge"), 64)
         answer = clean(request.form.get("answer"), MAX_ANSWER)
 
-        result = scoreboard.submit(team, challenge_id, answer)
+        run_id = clean(request.form.get("run_id"), 24) if scenario else None
+        result = scoreboard.submit(team, challenge_id, answer, run_id=run_id)
         controller.announce_all(msg.for_result(result))
 
         if wants_json():
@@ -271,6 +272,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             frequency=cfg.frequency_label,
             open=scoreboard.open,
             result=result,
+            scenario=scenario.snapshot() if scenario else None,
         )
 
     @app.post("/checkin")
@@ -291,7 +293,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         except (TypeError, ValueError):
             index = 0
 
-        granted, text, cost = scoreboard.take_hint(team, challenge_id, index)
+        run_id = clean(payload.get("run_id"), 24) if scenario else None
+        granted, text, cost = scoreboard.take_hint(team, challenge_id, index, run_id=run_id)
         if granted:
             challenge = scoreboard.challenges.require(challenge_id)
             controller.announce(msg.hint(team, challenge.title, text))
@@ -314,6 +317,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                 "team": team,
                 "open": scoreboard.open,
                 "board": scoreboard.board_for(team),
+                "scenario": scenario.snapshot() if scenario else None,
                 "standings": [
                     {"team": n, "score": s} for n, s in scoreboard.standings()
                 ],
@@ -438,7 +442,29 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             channels=bands.for_service(cfg.profile.name),
             integrity=bands.integrity_report(),
             auth_failures=auth.failed_attempts(),
+            scenario_enabled=scenario is not None,
+            scenario_linked_available=bool(scenario and scenario.exercise == "flight-sim"),
         )
+
+    @app.get("/api/scenario")
+    def api_scenario():
+        return jsonify(scenario.snapshot() if scenario else {"status": "disabled"})
+
+    @app.post("/api/scenario")
+    @console_only
+    def api_scenario_command():
+        if scenario is None:
+            return jsonify({"error": "This station has no automatic exercise."}), 404
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({"error": "Send an exercise action."}), 400
+        action = clean(payload.get("action"), 16)
+        try:
+            state = scoreboard.scenario_command(action, clean(payload.get("source", "rehearsal"), 16))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 409
+        store.log("scenario_" + action, state["run_id"])
+        return jsonify(state)
 
     @app.get("/api/admin/state")
     @admin_only
@@ -647,6 +673,12 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         """
         if atc is None:
             return jsonify({"error": "The ATC component is not running."}), 400
+        if scenario and scenario.radio_unavailable():
+            return jsonify({
+                "allowed": False, "intent": "", "text": "",
+                "reason": "exercise_radio_unavailable",
+                "detail": "The simulated exercise radio is silent. Watch for the tower cue.",
+            })
         heard = clean((request.get_json(silent=True) or request.form).get("heard"), 200)
         state = simulator.current() if simulator else None
         context = {"runway": cfg.atc.default_runway}
