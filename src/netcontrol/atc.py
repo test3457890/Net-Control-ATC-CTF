@@ -103,6 +103,8 @@ PHRASES: dict[str, str] = {
     "roger": "{callsign}, {facility}, roger.",
     "standby": "{callsign}, stand by.",
     "identify": "{facility}, say call sign.",
+    "hold_position": "{callsign}, hold position.",
+    "readback_hold": "{callsign}, read back hold instructions.",
     "say_again": "{callsign}, say again.",
     "unable": "{callsign}, unable. Maintain present altitude and heading.",
     "radio_check": "{callsign}, {facility}, read you loud and clear.",
@@ -161,6 +163,8 @@ def classify(heard: str) -> str:
 
 def extract_callsign(heard: str, known: set[str] | None = None) -> str:
     """Recognize one unambiguous registered call sign in a transcript."""
+    # A pilot who explicitly corrects a call sign supersedes the earlier one.
+    heard = re.split(r"\bcorrection\b", heard or "", flags=re.I)[-1]
     transcript = " ".join(re.findall(r"[A-Z0-9]+", (heard or "").upper()))
     matches = set()
     for callsign in known or ():
@@ -188,6 +192,10 @@ class OfflineController(Backend):
 
     name = "offline"
 
+    def __init__(self, demo_ground_exercise: bool = False) -> None:
+        self.demo_ground_exercise = demo_ground_exercise
+        self.pending_holds: set[str] = set()
+
     def propose(self, heard: str, context: dict) -> tuple[str, dict]:
         intent = classify(heard)
         plan = context.get("plan")
@@ -196,6 +204,17 @@ class OfflineController(Backend):
             return "identify", {}
         if intent == "radio_check":
             return "radio_check", {}
+        if self.demo_ground_exercise and plan is not None:
+            if intent == "request_taxi":
+                self.pending_holds.add(plan.callsign)
+                return "hold_position", {}
+            if plan.callsign in self.pending_holds:
+                if intent == "say_again":
+                    return "hold_position", {}
+                if not intent and is_hold_readback(heard, plan.callsign):
+                    self.pending_holds.discard(plan.callsign)
+                    return "roger", {}
+                return "readback_hold", {}
         if not intent:
             return "say_again", {}
         if intent == "readback_plan":
@@ -203,6 +222,15 @@ class OfflineController(Backend):
         # The station lacks airport routing, traffic separation and clearance
         # state. Filing a plan supplies none of those prerequisites.
         return "standby", {}
+
+
+def is_hold_readback(heard: str, callsign: str) -> bool:
+    words = " ".join(re.findall(r"[A-Z0-9]+", heard.upper()))
+    for identity in (callsign, spoken_callsign(callsign).upper(), " ".join(callsign)):
+        for instruction in ("HOLD POSITION", "HOLDING POSITION"):
+            if words in (f"{instruction} {identity}", f"{identity} {instruction}"):
+                return True
+    return False
 
 
 class ExternalBackend(Backend):
@@ -401,8 +429,11 @@ def spoken_callsign(callsign: str) -> str:
 
 
 def build_controller(cfg, plans=None) -> Controller:
+    backend = cfg.atc.backend
+    if backend == "offline" and cfg.atc.demo_ground_exercise and not cfg.mode_spec.may_key:
+        backend = OfflineController(demo_ground_exercise=True)
     return Controller(
-        backend=cfg.atc.backend,
+        backend=backend,
         facility=cfg.atc.facility,
         plans=plans,
         max_replies_per_minute=cfg.atc.max_replies_per_minute,

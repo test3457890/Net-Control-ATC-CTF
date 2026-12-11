@@ -190,6 +190,7 @@ class AtcSection:
     facility: str = "Cedar Ground"
     max_replies_per_minute: int = 20
     default_runway: str = "27"
+    demo_ground_exercise: bool = False
 
 
 @dataclass
@@ -467,6 +468,8 @@ def _validate(cfg: Config) -> None:
 
     if cfg.atc.backend not in ("offline", "external"):
         raise ConfigError("atc.backend should be offline or external.")
+    if cfg.atc.demo_ground_exercise and (cfg.mode_spec.may_key or cfg.atc.backend != "offline"):
+        raise ConfigError("The ground exercise requires Demo mode and the offline ATC backend.")
     if cfg.simulator.backend not in ("null", "replay", "xplane", "simconnect"):
         raise ConfigError(
             "simulator.backend should be null, replay, xplane, or simconnect."
