@@ -1,0 +1,109 @@
+"""Capture the real Demo UI with disposable fictional data.
+
+Run with a Python environment containing netcontrol and playwright. Install a
+Playwright Chromium browser first, or set CHROMIUM_PATH to a local executable.
+No participant answers or credentials are included in the screenshots.
+"""
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def serve():
+    from netcontrol import auth, config, flightplan
+    from netcontrol.station import build_station
+    from netcontrol.server.app import create_app
+    with TemporaryDirectory() as directory:
+        cfg = config.from_dict({
+            'mode':'demo', 'exercise':'atc', 'data_dir':directory,
+            'station':{'service':'murs', 'channel':'MURS3', 'certified_radio':True, 'operator':'Demo instructor'},
+            'server':{'event_name':'Cedar Training Sector'},
+            'admin':{'admin_password_hash':auth.hash_password(os.environ['NC_CAPTURE_PASSWORD'])},
+            'speech':{'tts_backend':'tone'}, 'audio':{'output_backend':'null'},
+            'atc':{'enabled':True, 'demo_ground_exercise':True},
+        })
+        station = build_station(cfg, realtime=False)
+        plan = station.plans.submit(flightplan.parse({
+            'team':'Demo Crew', 'callsign':'SIM172', 'aircraft_type':'C172',
+            'rules':'VFR', 'departure':'ZCDA', 'destination':'ZPNB',
+            'cruise_altitude_ft':7500, 'souls_on_board':2,
+        }))
+        station.plans.set_status(plan.plan_id, flightplan.ACCEPTED)
+        station.start()
+        app = create_app(cfg, station.controller, station.scoreboard, station.store,
+                         plans=station.plans, atc=station.atc, simulator=station.simulator,
+                         station=station)
+        try:
+            app.run(host='127.0.0.1', port=int(os.environ['NC_CAPTURE_PORT']))
+        finally:
+            station.close()
+
+
+def capture():
+    from playwright.sync_api import sync_playwright, expect
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
+    secret = secrets.token_urlsafe(24)
+    env = dict(os.environ, NC_CAPTURE_PASSWORD=secret, NC_CAPTURE_PORT=str(port))
+    base = f'http://127.0.0.1:{port}'
+    out = ROOT/'docs/screenshots'; out.mkdir(exist_ok=True)
+    process = subprocess.Popen([sys.executable, __file__, '--serve'], env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(base,timeout=.2); break
+            except OSError: time.sleep(.1)
+        else: raise RuntimeError('Demo server did not start')
+        with sync_playwright() as pw:
+            options = {'executable_path':os.environ['CHROMIUM_PATH']} if os.environ.get('CHROMIUM_PATH') else {}
+            browser = pw.chromium.launch(**options, args=['--no-sandbox'])
+            page = browser.new_page(viewport={'width':1440,'height':1100}, device_scale_factor=1)
+            page.set_default_timeout(5000)
+            errors=[]
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.on('console', lambda msg: errors.append(msg.text) if msg.type=='error' else None)
+            page.goto(base+'/login?next=/admin')
+            page.select_option('#role','admin'); page.fill('#password',secret)
+            page.get_by_role('button',name='Sign in',exact=True).click()
+
+            page.wait_for_url(base+'/admin', timeout=5000)
+            page.locator('[data-scenario-action="start"]').click()
+            expect(page.locator('#scenario-state')).to_contain_text('running')
+            expect(page.locator('#plans')).to_contain_text('SIM172')
+            # Channel handler must load under the original strict CSP.
+            page.locator('#set-channel').click()
+            expect(page.locator('#channel-result')).to_contain_text('Now on')
+            page.screenshot(path=str(out/'01-exercise-control.png'),full_page=True)
+            page.goto(base+'/console')
+            expect(page.locator('#lamp-caption')).not_to_have_text('standing by')
+            page.screenshot(path=str(out/'02-communications.png'),full_page=True)
+            page.goto(base+'/?team=Demo%20Crew')
+            page.get_by_role('button', name='Check in', exact=True).click()
+            expect(page.locator('body')).not_to_contain_text('Cross site request refused')
+            expect(page.locator('main')).to_be_visible()
+            page.goto(base+'/?team=Demo%20Crew')
+            page.screenshot(path=str(out/'03-crew-messages.png'),full_page=True)
+            for route in ['/', '/admin','/console','/flightplan','/scoreboard','/login']:
+                page.set_viewport_size({'width':390,'height':844})
+                page.goto(base+route)
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), route+' overflows'
+            page.goto(base+'/?team=Demo%20Crew')
+            page.screenshot(path=str(out/'04-crew-mobile.png'),full_page=True)
+            assert not errors, errors
+            browser.close()
+        print('Captured four Demo screenshots; desktop, mobile, channel handler and browser error checks passed.')
+    finally:
+        process.terminate(); process.wait(timeout=10)
+
+
+if __name__=='__main__':
+    serve() if '--serve' in sys.argv else capture()

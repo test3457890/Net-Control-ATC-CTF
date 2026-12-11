@@ -18,3 +18,20 @@ jobs:
       - run: PYTHONPATH=src python tests/exercise_smoke.py
       - run: PYTHONPATH=src python tests/pilot_demo_smoke.py
       - run: node --check src/netcontrol/server/static/scenario.js
+      - run: node --check src/netcontrol/server/static/channel.js
+      - run: node --check src/netcontrol/server/static/workstation.js
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e ./src playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/capture_screenshots.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-screenshots
+          path: docs/screenshots/*.png

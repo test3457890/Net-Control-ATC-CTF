@@ -604,6 +604,13 @@ def cmd_serve(args) -> int:
     print(_color("  Record these. See docs/SECURITY.md.", DIM))
     print()
 
+    # The Windows desktop supervisor stops this process group with Ctrl+Break.
+    # Translate it into the same graceful close path used by Ctrl+C.
+    import signal
+    if hasattr(signal, "SIGBREAK"):
+        def break_handler(signum, frame):
+            raise KeyboardInterrupt
+        signal.signal(signal.SIGBREAK, break_handler)
     try:
         app.run(host=cfg.server.host, port=cfg.server.port, threaded=True)
     except KeyboardInterrupt:  # pragma: no cover

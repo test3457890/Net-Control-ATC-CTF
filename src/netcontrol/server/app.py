@@ -107,6 +107,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         MAX_CONTENT_LENGTH=cfg.server.max_request_bytes,
     )
 
+    @app.context_processor
+    def workstation_context():
+        return {"station_mode": cfg.mode_spec, "station_exercise": cfg.exercise}
+
     # --------------------------------------------------------- access control
     #
     # Two roles. The operator runs the net. The admin can additionally change the
@@ -229,7 +233,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # Keep same-origin form navigation origins intact. Chromium can send
+        # Origin: null for POST forms under no-referrer, breaking login and
+        # crew submissions against the strict origin check above.
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 

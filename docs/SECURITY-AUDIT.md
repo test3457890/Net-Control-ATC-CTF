@@ -62,7 +62,7 @@ Verified: cross origin POST returns 403, same origin still returns 200.
 ### 6. Missing security response headers. LOW. Fixed.
 
 Added `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
-`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+`X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store`.
 
 ## Checked and found sound
 

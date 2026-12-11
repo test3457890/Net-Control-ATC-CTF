@@ -6,7 +6,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
 </head>
 <body>
-<main class="blank">
+{% include "workstation.html" %}
+<main id="workspace" class="blank">
   <header class="head">
     <div class="legend">Flight plan</div>
     <h1>{{ event }}</h1>
@@ -16,8 +17,7 @@
     <div class="stamp ok">filed &middot; {{ filed.plan_id }}</div>
     <p class="detail">{{ filed.summary() }}</p>
     <p class="detail">
-      Status is <strong>{{ filed.status }}</strong>. Listen for net control to
-      read it back before you fly.
+      Status is <strong>{{ filed.status }}</strong>. Filing or acceptance is not a movement clearance. Wait for explicit controller instructions.
     </p>
   {% endif %}
 
@@ -31,7 +31,7 @@
     <input id="team" name="team" value="{{ team }}" maxlength="48" required>
 
     <label class="legend" for="callsign">Aircraft identifier</label>
-    <input id="callsign" name="callsign" maxlength="8" placeholder="N172SP" required>
+    <input id="callsign" name="callsign" maxlength="8" placeholder="SIM172" required>
 
     <label class="legend" for="aircraft_type">Aircraft type</label>
     <select id="aircraft_type" name="aircraft_type">
@@ -54,7 +54,7 @@
            min="500" max="17500" step="100" value="7500" required>
 
     <label class="legend" for="route">Route, waypoints separated by spaces</label>
-    <input id="route" name="route" maxlength="120" placeholder="DRK SEZ">
+    <input id="route" name="route" maxlength="120" placeholder="CEDAR PINE">
 
     <label class="legend" for="souls_on_board">Souls on board</label>
     <input id="souls_on_board" name="souls_on_board" type="number" min="1" max="10" value="1">

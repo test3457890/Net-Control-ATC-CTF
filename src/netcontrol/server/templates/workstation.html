@@ -1,0 +1,10 @@
+<a class="skip" href="#workspace">Skip to workspace</a>
+<header class="workstation-bar">
+  <a class="brand" href="/">NC<span>NET CONTROL / ATC CTF</span></a>
+  <div class="station-mode">{{ station_mode.label }} <span>{{ station_exercise or 'Custom exercise' }}</span></div>
+</header>
+<nav class="workstation-nav" aria-label="Workstations">
+  <a href="/">Crew messages</a><a href="/flightplan">Flight plans</a><a href="/scoreboard">Standings</a><a href="/console">Communications</a><a href="/admin">Administration</a>
+</nav>
+<div class="training-banner">TRAINING SIMULATION <span>{{ station_mode.banner }}</span></div>
+<script src="{{ url_for('static', filename='workstation.js') }}" defer></script>

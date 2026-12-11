@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     say("", "Installing dependencies")
-    target = ".[dev]" if args.dev else "."
+    target = str(ROOT / "src") + ("[dev]" if args.dev else "")
     flags = ["--upgrade"] if args.upgrade else []
     if not pip_install(env, [*flags, "-e", target]):
         return 1

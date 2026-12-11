@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
 </head>
 <body>
-<main class="blank">
+{% include "workstation.html" %}
+<main id="workspace" class="blank">
   <header class="head">
     <div class="legend">Standings</div>
     <h1>{{ event }}</h1>
