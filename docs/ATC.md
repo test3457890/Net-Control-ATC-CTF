@@ -31,7 +31,8 @@ being granted and then restrained.
 
 Asserted by test: the controller has no attribute named `tx`, `transmitter`,
 `ptt`, `cfg`, `config`, or `store`. The context it receives is a copy limited to
-nine keys.
+eight shared keys. The built-in offline controller also receives a boolean
+indicating whether the transcript identified a known aircraft.
 
 Everything it returns still goes through the ordinary transmit path afterwards,
 so it is capped, content screened, and identified like any other message. Two

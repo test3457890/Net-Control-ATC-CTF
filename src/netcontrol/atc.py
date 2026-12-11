@@ -326,11 +326,13 @@ class Controller:
         callsign = extract_callsign(heard, self._known_callsigns())
         plan = self.plans.active_for(callsign) if (self.plans and callsign) else None
         context.setdefault("plan", plan)
-        context["identified"] = bool(callsign)
 
         # The backend proposes. It never produces the sentence.
         try:
-            intent, slots = self.backend.propose(heard, self._safe_context(context))
+            proposal_context = self._safe_context(context)
+            if type(self.backend) is OfflineController:
+                proposal_context["identified"] = bool(callsign)
+            intent, slots = self.backend.propose(heard, proposal_context)
         except Exception as exc:
             # A backend that raises must not take the station down with it.
             return self._refuse("", REFUSED_BACKEND_ERROR, f"{type(exc).__name__}: {exc}")
@@ -382,7 +384,6 @@ class Controller:
         """What the backend is allowed to see. A copy, and only these keys."""
         return {
             "plan": context.get("plan"),
-            "identified": context["identified"],
             "runway": str(context.get("runway", "27"))[:3],
             "facility": self.facility,
             "phase": str(context.get("phase", ""))[:24],
