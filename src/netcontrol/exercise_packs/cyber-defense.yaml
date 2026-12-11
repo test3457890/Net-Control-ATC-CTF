@@ -1,0 +1,42 @@
+challenges:
+  - id: cyber-callsign
+    title: An unverified instruction
+    category: Cyber Defense
+    points: 125
+    prompt: >
+      In this fictional transcript, a voice using the exercise tower's name
+      contradicts the instructor-confirmed hold. Choose one response:
+      follow the new voice, or verify the conflicting instruction through
+      the exercise's established instructor channel.
+    flag_regex: "verify( the (conflicting )?instruction)?"
+  - id: cyber-position
+    title: Two positions at one time
+    category: Cyber Defense
+    points: 175
+    requires: [cyber-callsign]
+    prompt: >
+      The exercise overlay claims Stand B at 14:05. At the same time the
+      independent cockpit observation and instructor card show Stand A.
+      Which stand is supported by those independent sources? Enter the stand.
+    flag: Stand A
+  - id: cyber-disruption
+    title: Lost dashboard updates
+    category: Cyber Defense
+    points: 200
+    requires: [cyber-position]
+    prompt: >
+      The browser adds a simulated cyber disruption notice. The dashboard
+      has stopped updating while the cockpit and instructor still have
+      observations. Enter whether the dashboard's data is current or stale.
+    flag: stale
+  - id: cyber-recovery
+    title: Correcting the record
+    category: Cyber Defense
+    points: 225
+    requires: [cyber-disruption]
+    prompt: >
+      A dashboard update returns, but its first position is still
+      inconsistent with the independent instructor observation. Choose one:
+      resume immediately, or leave the feed quarantined and verify recovery.
+      Enter the action you would take on the feed until recovery is verified.
+    flag_regex: "(leave (it |the feed )?)?quarantin(e|ed)( and verify recovery)?"

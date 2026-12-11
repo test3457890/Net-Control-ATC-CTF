@@ -249,6 +249,7 @@ class Config:
     atc: AtcSection = field(default_factory=AtcSection)
     simulator: SimulatorSection = field(default_factory=SimulatorSection)
     mode: str = modes.DEFAULT
+    exercise: str = ""
     challenges_file: str = "config/challenges.yaml"
     data_dir: str = "var"
     source_path: str = ""
@@ -333,7 +334,13 @@ _SECTIONS: dict[str, type] = {
     "simulator": SimulatorSection,
 }
 
-_TOP_LEVEL = {"challenges_file", "data_dir", "mode"}
+_TOP_LEVEL = {"challenges_file", "data_dir", "mode", "exercise"}
+
+EXERCISE_TITLES = {
+    "atc": "Cedar Ground ATC",
+    "flight-sim": "Cedar Ground Simulator",
+    "cyber-defense": "Cedar Ground Cyber Defense",
+}
 
 PTT_BACKENDS = {"null", "vox", "serial_rts", "serial_dtr", "cm108", "gpio"}
 AUDIO_OUTPUTS = {"null", "file", "sounddevice", "command"}
@@ -394,8 +401,17 @@ def from_dict(data: dict[str, Any]) -> Config:
         cfg.data_dir = str(data["data_dir"])
     if "mode" in data:
         cfg.mode = str(data["mode"])
+    if "exercise" in data:
+        if not isinstance(data["exercise"], str):
+            raise ConfigError("exercise should be text.")
+        cfg.exercise = data["exercise"]
 
     _validate(cfg)
+    if cfg.exercise:
+        cfg.challenges_file = str(Path(__file__).with_name("exercise_packs") / f"{cfg.exercise}.yaml")
+        cfg.data_dir = str(Path(cfg.data_dir) / cfg.exercise)
+        if "event_name" not in data.get("server", {}):
+            cfg.server.event_name = EXERCISE_TITLES[cfg.exercise]
     return cfg
 
 
@@ -434,6 +450,10 @@ def _validate(cfg: Config) -> None:
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
     cfg.mode = mode.name
+    if cfg.exercise and cfg.exercise not in EXERCISE_TITLES:
+        raise ConfigError("exercise should be atc, flight-sim, or cyber-defense.")
+    if cfg.exercise and mode.name != modes.DEMO:
+        raise ConfigError("Built-in exercises require Demo mode.")
 
     service = cfg.station.service.lower().strip()
 

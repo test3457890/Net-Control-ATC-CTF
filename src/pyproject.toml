@@ -24,6 +24,7 @@ netcontrol = "netcontrol.cli:main"
 include = ["netcontrol*"]
 
 [tool.setuptools.package-data]
+"netcontrol" = ["exercise_packs/*.yaml"]
 "netcontrol.server" = ["templates/*.html", "static/*"]
 
 [tool.pytest.ini_options]

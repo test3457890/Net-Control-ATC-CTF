@@ -7,3 +7,4 @@ Start with [START_HERE.md](START_HERE.md). For the first pilot review, use Demo 
 See [ATC behavior](docs/ATC.md) and [flight plans](docs/FLIGHTPLANS.md) for pilot and operator examples.
 
 For the stationary pilot walkthrough, see [Demo pilot review](docs/PILOT-REVIEW.md).
+For the three built-in exercise modes and team start-up steps, see [ATC CTF team build plan](docs/ATC-CTF-Team-Build-Plan.md).

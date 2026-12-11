@@ -21,7 +21,7 @@
     </div>
     <p class="detail">{{ result.message }}</p>
     {% if result.unlocked %}
-      <p class="detail">New tasking released: {{ result.unlocked | map(attribute='title') | join(', ') }}. Listen on the radio.</p>
+      <p class="detail">New tasking released: {{ result.unlocked | map(attribute='title') | join(', ') }}.{% if result.unlocked | selectattr('on_the_air') | list %} Listen for tasks marked on the air.{% endif %}</p>
     {% endif %}
   {% endif %}
 

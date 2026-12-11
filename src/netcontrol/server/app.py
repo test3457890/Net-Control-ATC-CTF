@@ -623,15 +623,6 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         if plan is None:
             return jsonify({"error": "No such flight plan."}), 404
 
-        # Reading an accepted plan back on the air is the point of the exercise.
-        if status == fp.ACCEPTED:
-            controller.announce(
-                msg.atc(
-                    f"{plan.callsign}, {cfg.atc.facility}. Flight plan on file, "
-                    f"{plan.rules}, {plan.departure} to {plan.destination}, "
-                    f"cruise {plan.cruise_altitude_ft:,} feet."
-                )
-            )
         return jsonify(plan.as_dict())
 
     @app.get("/api/atc/state")

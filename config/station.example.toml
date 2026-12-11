@@ -21,6 +21,9 @@ data_dir = "../var"
 #   test   keying is live. Antenna off, dummy load on.
 #   live   an actual event, on the air.
 mode = "demo"
+# Optional built-in Demo exercise. Choose atc, flight-sim, or cyber-defense.
+# When selected, it uses its own challenge pack and subdirectory under data_dir.
+# exercise = "atc"
 
 [station]
 # Which radio service this station operates under.

@@ -1,0 +1,29 @@
+challenges:
+  - id: atc-similar-callsigns
+    title: Which aircraft?
+    category: ATC
+    points: 100
+    prompt: >
+      Cedar Ground hears N127SP and N172SP in one transmission. The pilot
+      then says, "Correction, November One Seven Two Sierra Papa."
+      Enter the corrected registration.
+    flag: N172SP
+  - id: atc-readback
+    title: Readback check
+    category: ATC
+    points: 150
+    requires: [atc-similar-callsigns]
+    prompt: >
+      Ground tells your aircraft to hold position. The pilot answers only
+      "Roger." Enter the action that was missing from that readback.
+    flag_regex: "hold(ing)? position"
+  - id: atc-light
+    title: A silent radio
+    category: ATC
+    points: 200
+    requires: [atc-readback]
+    prompt: >
+      The simulated aircraft is on the ground and the radio stops working.
+      The tower displays a steady red light directed at this aircraft.
+      Using the U.S. tower light signal table, enter its ground instruction.
+    flag_regex: "stop"

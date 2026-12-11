@@ -1,0 +1,42 @@
+challenges:
+  - id: sim-briefing
+    title: Before the departure
+    category: Simulator
+    points: 100
+    prompt: >
+      The instructor says the exercise starts parked. The display shows the
+      aircraft on the ground at zero groundspeed. Enter the current phase
+      of the exercise.
+    flag_regex: "parked|stationary"
+  - id: sim-engine-warning
+    title: The first cockpit alert
+    category: Simulator
+    points: 175
+    requires: [sim-briefing]
+    prompt: >
+      During this fictional run, the instructor gives the crew a simulated
+      engine fire indication. The crew identifies the cue and works through
+      the exercise with the instructor using the approved aircraft-specific
+      checklist. For scoring, enter the type of alert you were shown.
+    flag_regex: "(simulated )?engine fire( warning| indication)?"
+  - id: sim-radio-outage
+    title: Communications unavailable
+    category: Simulator
+    points: 200
+    requires: [sim-engine-warning]
+    prompt: >
+      At the next instructor checkpoint, the exercise radio becomes
+      unavailable. The instructor confirms the simulated aircraft is on the
+      ground and shows a steady red tower light for it. Enter the ground
+      instruction in the U.S. tower light signal table.
+    flag_regex: "stop"
+  - id: sim-telemetry
+    title: Frozen position display
+    category: Simulator
+    points: 225
+    requires: [sim-radio-outage]
+    prompt: >
+      The cockpit display changes while the exercise telemetry stops
+      updating. Should the operator mark the last telemetry sample as
+      current or stale? Enter one of those words.
+    flag: stale

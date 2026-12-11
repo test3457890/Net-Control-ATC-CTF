@@ -222,12 +222,12 @@ def test_an_operator_can_accept_a_plan(operator, client, wired):
     assert payload["status"] == "accepted"
 
 
-def test_accepting_a_plan_reads_it_back_on_the_air(operator, client, wired):
+def test_accepting_a_plan_does_not_broadcast_flight_details(operator, client, wired):
     client.post("/flightplan", data=GOOD_PLAN)
     plan_id = wired.plans.all()[0].plan_id
     operator.post(f"/api/flightplans/{plan_id}/status", json={"status": "accepted"})
     kinds = [i.message.kind for i in list(wired.controller._queue.queue)]
-    assert "atc" in kinds
+    assert "atc" not in kinds
 
 
 def test_a_competitor_cannot_accept_their_own_plan(client, wired):
