@@ -53,3 +53,7 @@ jobs:
         run: python -m pytest -q tests/test_desktop.py tests/test_updates.py
         env:
           NETCONTROL_INSTALL_TEST: "1"
+      - name: Open the Windows launcher and exercise station controls
+        run: python -m pytest -q tests/test_desktop.py -k tk_launcher
+        env:
+          NETCONTROL_TK_TEST: "1"

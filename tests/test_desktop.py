@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 
 import pytest
 
-from netcontrol import auth, updates
+from netcontrol import auth, desktop, updates
 from netcontrol.desktop import CHECK_MS, Launcher, StationProcess
 
 
@@ -42,7 +42,8 @@ def request(station, method, path, body=None, *, cookie="", form=False):
         connection.close()
 
 
-def test_managed_demo_restart_preserves_local_records(tmp_path, monkeypatch):
+@pytest.fixture
+def demo_checkout(tmp_path, monkeypatch):
     checkout = tmp_path / "disposable checkout"
     root = Path(__file__).resolve().parents[1]
     shutil.copytree(root / "src", checkout / "src")
@@ -62,6 +63,11 @@ def test_managed_demo_restart_preserves_local_records(tmp_path, monkeypatch):
         '[audio]\noutput_backend = "null"\n[speech]\ntts_backend = "tone"\n',
         encoding="utf-8",
     )
+    return checkout, cfg, password
+
+
+def test_managed_demo_restart_preserves_local_records(demo_checkout):
+    checkout, cfg, password = demo_checkout
     original_config = cfg.read_bytes()
     station = StationProcess(checkout)
     try:
@@ -108,6 +114,84 @@ def test_managed_demo_restart_preserves_local_records(tmp_path, monkeypatch):
             records.close()
     finally:
         station.stop()
+
+
+@pytest.mark.skipif(os.environ.get("NETCONTROL_TK_TEST") != "1",
+                    reason="Requires a native or virtual desktop display")
+def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
+    import tkinter as tk
+
+    checkout, _, password = demo_checkout
+    current = "a" * 40
+    latest = "b" * 40
+    revisions = iter([updates.Revision(current, current), updates.Revision(current, latest)])
+    opened_urls = []
+    monkeypatch.setattr(desktop, "ROOT", checkout)
+    monkeypatch.setattr(updates, "check", lambda root: next(revisions))
+    monkeypatch.setattr(desktop.webbrowser, "open", opened_urls.append)
+
+    window = tk.Tk()
+    launcher = None
+
+    def wait_for(condition):
+        deadline = time.monotonic() + 35
+        while time.monotonic() < deadline:
+            if condition():
+                return
+            window.update()
+            time.sleep(0.02)
+        pytest.fail(f"Launcher status: {launcher.status.get()} / {launcher.run_status.get()}")
+
+    try:
+        launcher = Launcher(window)
+        wait_for(lambda: not launcher.busy and window.winfo_viewable())
+        assert launcher.status.get() == "Up to date: " + current[:7]
+        assert launcher.update_button.instate(["disabled"])
+        assert launcher.stop_button.instate(["disabled"])
+        assert launcher.start_button.winfo_viewable()
+
+        launcher.check_button.invoke()
+        wait_for(lambda: launcher.update_button.instate(["!disabled"]))
+        assert launcher.status.get() == "Update available: " + latest[:7]
+
+        launcher.start_button.invoke()
+        wait_for(lambda: len(opened_urls) == 1)
+        assert opened_urls == [launcher.station.admin_url]
+        assert launcher.run_status.get() == "Demo station running."
+        assert request(launcher.station, "GET", "/admin")[0] == 302
+        status, cookie, _ = request(launcher.station, "POST", "/login",
+                                    {"role": "admin", "password": password}, form=True)
+        assert status == 302 and cookie
+        assert request(launcher.station, "GET", "/admin", cookie=cookie.split(";", 1)[0])[0] == 200
+        assert json.loads(request(launcher.station, "GET", "/api/scenario")[2])["status"] == "ready"
+
+        stopped_child = launcher.station.child
+        launcher.stop_button.invoke()
+        wait_for(lambda: launcher.station.child is None and not launcher.busy)
+        assert stopped_child.returncode == 0
+        assert launcher.stop_button.instate(["disabled"])
+
+        launcher.start_button.invoke()
+        wait_for(lambda: len(opened_urls) == 2)
+        closed_child = launcher.station.child
+        # Dispatch the same callback the window manager uses for its Close control.
+        window.tk.call(window.protocol("WM_DELETE_WINDOW"))
+        def window_closed():
+            try:
+                return not window.winfo_exists()
+            except tk.TclError:
+                return True
+
+        wait_for(window_closed)
+        assert launcher.station.child is None
+        assert closed_child.returncode == 0
+    finally:
+        if launcher is not None:
+            launcher.station.stop()
+        try:
+            window.destroy()
+        except tk.TclError:
+            pass
 
 
 @pytest.mark.parametrize("failed_phase", ["pip", "netcontrol"])
