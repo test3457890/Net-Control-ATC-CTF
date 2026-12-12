@@ -120,8 +120,16 @@ def test_managed_demo_restart_preserves_local_records(demo_checkout):
                     reason="Requires a native or virtual desktop display")
 def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
     import tkinter as tk
+    from tkinter import simpledialog
 
-    checkout, _, password = demo_checkout
+    checkout, cfg, password = demo_checkout
+    cfg.write_text(
+        "\n".join(line for line in cfg.read_text(encoding="utf-8").splitlines()
+                  if not line.startswith("admin_password_hash")) + "\n",
+        encoding="utf-8",
+    )
+    responses = iter([password, password])
+    monkeypatch.setattr(simpledialog, "askstring", lambda *args, **kwargs: next(responses))
     current = "a" * 40
     latest = "b" * 40
     revisions = iter([updates.Revision(current, current), updates.Revision(current, latest)])
@@ -144,7 +152,7 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
 
     try:
         launcher = Launcher(window)
-        wait_for(lambda: not launcher.busy and window.winfo_viewable())
+        wait_for(lambda: not launcher.checking and window.winfo_viewable())
         assert launcher.status.get() == "Up to date: " + current[:7]
         assert launcher.update_button.instate(["disabled"])
         assert launcher.stop_button.instate(["disabled"])
@@ -238,24 +246,104 @@ def test_startup_checks_the_identity_of_the_managed_child(monkeypatch, tmp_path)
     assert not station.ready()
 
 
-def test_manual_and_periodic_checks_share_the_same_read_only_worker(monkeypatch):
+def test_manual_and_periodic_checks_leave_station_controls_available(monkeypatch):
     revision = updates.Revision("a" * 40, "b" * 40)
-    attempts = []
+    workers = []
     timers = []
     launcher = Launcher.__new__(Launcher)
     launcher.busy = False
+    launcher.checking = False
+    launcher.messages = desktop.queue.Queue()
     launcher.status = type("Status", (), {"set": lambda self, value: None})()
     launcher.window = type(
         "Window", (), {"after": lambda self, delay, action: timers.append((delay, action))}
     )()
-    launcher.worker = lambda task: attempts.append(task())
+    launcher.refresh_buttons = lambda: None
+    class DeferredThread:
+        def __init__(self, target, daemon):
+            self.target = target
+
+        def start(self):
+            workers.append(self.target)
+
+    monkeypatch.setattr(desktop.threading, "Thread", DeferredThread)
     monkeypatch.setattr(updates, "check", lambda root: revision)
     launcher.check()
     launcher.periodic()
+    assert launcher.checking and not launcher.busy
+    assert len(workers) == 1
+    workers[0]()
+    assert launcher.messages.get_nowait() == ("checked", revision)
+    launcher.checking = False
+    launcher.periodic()
     launcher.busy = True
     launcher.periodic()
-    assert attempts == [("checked", revision), ("checked", revision)]
-    assert timers == [(CHECK_MS, launcher.periodic), (CHECK_MS, launcher.periodic)]
+    assert len(workers) == 2
+    assert timers == [(CHECK_MS, launcher.periodic)] * 3
+
+
+@pytest.mark.parametrize("exercise", [None, "flight-sim"])
+def test_first_run_sets_demo_password_and_preserves_local_settings(tmp_path, exercise):
+    path = tmp_path / desktop.CONFIG
+    path.parent.mkdir()
+    exercise_setting = f'exercise = "{exercise}"\n' if exercise else ""
+    path.write_text(
+        '# Local settings\nmode = "demo"\n' + exercise_setting +
+        '[server]\nport = 8765\n[admin]\noperator_password_hash = ""\n',
+        encoding="utf-8",
+    )
+    password = "first workstation password"
+    desktop.set_demo_password(tmp_path, password)
+    cfg = desktop.demo_config(tmp_path)
+    assert cfg.exercise == (exercise or "atc")
+    assert cfg.server.port == 8765
+    assert auth.verify_password(password, cfg.admin.admin_password_hash)
+    contents = path.read_text(encoding="utf-8")
+    assert contents.startswith("# Local settings\n")
+    assert password not in contents
+    with pytest.raises(updates.UpdateError, match="already configured"):
+        desktop.set_demo_password(tmp_path, "do not replace")
+    assert path.read_text(encoding="utf-8") == contents
+
+
+@pytest.mark.skipif(sys.platform != "win32" or os.environ.get("NETCONTROL_INSTALL_TEST") != "1",
+                    reason="Requires Windows and downloads the private setup runtimes")
+def test_windows_setup_installs_and_reopens_without_tools_on_path(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    fixture = tmp_path / "setup source"
+    revision = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    subprocess.run(["git", "clone", "--no-checkout", "--no-hardlinks", str(root), str(fixture)], check=True)
+    subprocess.run(["git", "-C", str(fixture), "checkout", "-B", "main", revision], check=True)
+
+    install = tmp_path / "setup install"
+    system = Path(os.environ["SystemRoot"])
+    cmd = system / "System32/cmd.exe"
+    env = dict(os.environ, PATH=os.pathsep.join([str(cmd.parent), str(system)]),
+               NETCONTROL_INSTALL_ROOT=str(install))
+    # Point the installer's official clone URL at the exact revision under test.
+    rewritten = dict(env, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{fixture}.insteadOf",
+                     GIT_CONFIG_VALUE_0=f"https://github.com/{updates.REPOSITORY}.git")
+    command = [str(cmd), "/d", "/c", "Install-Net-Control.cmd", "--check-install"]
+    subprocess.run(command, cwd=root, env=rewritten, check=True, timeout=600)
+    workstation = install / "workstation"
+    cfg = workstation / desktop.CONFIG
+    with cfg.open("a", encoding="utf-8") as file:
+        file.write("\n# Keep this on reinstall\n")
+    before = cfg.read_bytes()
+    subprocess.run(command, cwd=root, env=env, check=True, timeout=90)
+    assert cfg.read_bytes() == before
+
+    # The installed launcher also finds its own Git outside the setup process.
+    python = workstation / ".venv/Scripts/python.exe"
+    bundled = (
+        "import sys; from pathlib import Path; from netcontrol import updates; "
+        "print(updates.git(Path.cwd(), 'rev-parse', 'HEAD')); print(sys.base_prefix)"
+    )
+    sha, base_python = subprocess.check_output(
+        [str(python), "-c", bundled], cwd=workstation, env=env, text=True, timeout=30,
+    ).splitlines()
+    assert sha == revision
+    assert Path(base_python) == install / "runtime/python"
 
 
 @pytest.mark.skipif(os.environ.get("NETCONTROL_INSTALL_TEST") != "1",

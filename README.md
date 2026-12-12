@@ -18,7 +18,9 @@ Run all three in **Demo** with fictional data and no radio hardware. The app pre
 
 ## Run it locally
 
-Install **Python 3.11 or newer with Tk** and **Git**. Clone the official `main` branch for team testing.
+On x64 Windows 10 or 11, open [Install-Net-Control.cmd](Install-Net-Control.cmd), choose **Download raw file**, and run the downloaded file. Setup needs internet access and installs Git and Python with Tk for your account. It opens the launcher and adds **Net Control ATC CTF** to the Start menu. Select **Start station / open administration** to create your local administrator password and start the default ATC Demo. See the [first-run guide](START_HERE.md) for the other exercises.
+
+For a manual checkout, install **Python 3.11 or newer with Tk** and **Git**.
 
 ```sh
 git clone --branch main https://github.com/test3457890/Net-Control-ATC-CTF.git
@@ -26,8 +28,7 @@ cd Net-Control-ATC-CTF
 ```
 
 1. On Windows, run `launch-windows.cmd`. On Linux or macOS, run `./launch.sh`. A fresh checkout gets a local virtual environment and starter configuration.
-2. Generate a local administrator password hash and select an exercise in `config/station.toml`. Follow the [first-run guide](START_HERE.md).
-3. Open the launcher, choose **Start station / open administration**, then select **Timed rehearsal** and **Start**. Open the crew view in a second browser window.
+2. Choose **Start station / open administration** and create your local administrator password if prompted. Sign in, select **Timed rehearsal**, and click **Start**. Open the crew view in a second browser window.
 
 The launcher checks official `main`. Installing an update requires an explicit click and a clean `main` checkout. See [recovery and update safeguards](docs/UPDATES.md).
 
