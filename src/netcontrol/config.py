@@ -213,9 +213,9 @@ class AdminSection:
     max_failures: int = 5
     lockout_s: float = 300.0
 
-    # Bind the admin portal to the loopback interface unless somebody decides
-    # otherwise on purpose.
+    # Retained so existing station files continue to load.
     bind_host: str = "127.0.0.1"
+    allow_remote: bool = False
 
     # How long a console or admin session stays privileged before signing out.
     session_minutes: int = 60

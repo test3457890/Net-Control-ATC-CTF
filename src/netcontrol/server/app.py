@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import hmac
+import ipaddress
 import os
 import secrets
 import stat
@@ -35,6 +36,15 @@ from ..net import messages as msg
 
 ROLE_KEY = "netcontrol_role"
 
+
+def _is_loopback(host: str | None) -> bool:
+    if not host:
+        return False
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (getattr(address, "ipv4_mapped", None) or address).is_loopback
 
 
 def _session_key(cfg) -> bytes:
@@ -110,6 +120,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=cfg.admin.session_minutes),
         MAX_CONTENT_LENGTH=cfg.server.max_request_bytes,
     )
+    host = cfg.server.host
+    if _is_loopback(host) or host.lower() == "localhost":
+        address = f"[{host}]" if ":" in host else host
+        app.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1", "[::1]", address]
 
     @app.context_processor
     def workstation_context():
@@ -135,10 +149,21 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             return role in (authmod.OPERATOR, authmod.ADMIN)
         return role == authmod.ADMIN
 
+    def admin_client_allowed() -> bool:
+        return cfg.admin.allow_remote or _is_loopback(request.remote_addr)
+
+    def refuse_remote_admin():
+        message = "Administration is available from this workstation."
+        if request.path.startswith("/api/"):
+            return jsonify(error=message), 403
+        return message, 403
+
     def requires(required: str):
         def decorate(view):
             @functools.wraps(view)
             def wrapper(*args, **kwargs):
+                if required == authmod.ADMIN and not admin_client_allowed():
+                    return refuse_remote_admin()
                 if has_role(required):
                     return view(*args, **kwargs)
                 if request.path.startswith("/api/"):
@@ -182,6 +207,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/login")
     def do_login():
         role = (request.form.get("role") or authmod.OPERATOR).strip().lower()
+        if role == authmod.ADMIN and not admin_client_allowed():
+            return refuse_remote_admin()
         password = str(request.form.get("password") or "")[:256]
         next_path = request.form.get("next") or "/console"
         result = auth.authenticate(role, password, who=request.remote_addr or "?")

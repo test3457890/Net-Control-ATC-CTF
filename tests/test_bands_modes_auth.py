@@ -267,7 +267,12 @@ def test_demo_mode_cannot_key_whatever_the_file_asks_for():
 
 @pytest.mark.parametrize("backend", ["vox", "serial_rts", "cm108", "gpio"])
 def test_no_keying_backend_survives_demo_mode(backend):
-    cfg = configmod.from_dict(live(mode="demo", ptt={"backend": backend, "port": "/dev/x"}))
+    settings = live(mode="demo", ptt={"backend": backend, "port": "/dev/x"})
+    if not configmod.platformsupport.keying_support(backend).supported:
+        with pytest.raises(ConfigError, match="cannot work here"):
+            configmod.from_dict(settings)
+        return
+    cfg = configmod.from_dict(settings)
     assert cfg.ptt.backend == "null"
     assert cfg.can_transmit is False
 

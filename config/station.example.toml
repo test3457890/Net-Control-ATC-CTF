@@ -140,9 +140,8 @@ admin_password_hash = ""
 max_failures = 5
 lockout_s = 300.0
 
-# The admin portal binds to loopback. Change this only if you understand what it
-# exposes. See docs/SECURITY.md.
-bind_host = "127.0.0.1"
+# Administration is available only from this workstation by default.
+allow_remote = false
 
 # The amateur service requires an operator licence obtained by examination, so it
 # is not available to ordinary users. An administrator who holds one can enable
