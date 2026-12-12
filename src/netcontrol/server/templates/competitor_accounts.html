@@ -22,6 +22,8 @@
   <form method="post" class="say">
     <label class="engraved" for="new-crew">Team name</label>
     <input id="new-crew" name="team" maxlength="48" required>
+    <label class="engraved" for="create-admin-password">Administrator password</label>
+    <input id="create-admin-password" name="admin_password" type="password" autocomplete="current-password" maxlength="256" required>
     <button class="btn" name="action" value="create" type="submit">Create account</button>
   </form>
   {% if teams %}
@@ -34,6 +36,8 @@
         <form method="post" class="say">
           <strong>{{ name }}</strong>
           <input type="hidden" name="team" value="{{ name }}">
+          <label class="engraved" for="replace-admin-password-{{ loop.index }}">Administrator password</label>
+          <input id="replace-admin-password-{{ loop.index }}" name="admin_password" type="password" autocomplete="current-password" maxlength="256" required>
           <button class="btn" name="action" value="replace" type="submit" aria-label="Replace access code for {{ name }}">Replace access code</button>
         </form>
       </li>

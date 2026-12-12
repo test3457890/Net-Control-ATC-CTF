@@ -25,6 +25,11 @@
       button.disabled = commandPending || !states[run.status]?.includes(button.dataset.scenarioAction);
     }
     if (controls) get("scenario-source").disabled = commandPending || run.status !== "ready";
+    const reset = get("scenario-reset-confirm");
+    if (reset) {
+      reset.hidden = !["complete", "stopped"].includes(run.status);
+      if (reset.hidden) get("scenario-admin-password").value = "";
+    }
     const signature = JSON.stringify([run.run_id, run.cues]);
     if (signature !== previousCues) {
       previousCues = signature;
@@ -93,15 +98,26 @@
   controls?.addEventListener("click", async (event) => {
     const action = event.target.dataset.scenarioAction;
     if (!action || commandPending) return;
+    const password = get("scenario-admin-password");
+    const feedback = get("scenario-feedback");
+    if (action === "reset" && !password.value) {
+      feedback.textContent = "Enter the Administrator password to reset the rehearsal.";
+      password.focus();
+      return;
+    }
+    const payload = {action, source: get("scenario-source").value};
+    if (action === "reset") {
+      payload.admin_password = password.value;
+      password.value = "";
+    }
     commandPending = true;
     for (const button of buttons) button.disabled = true;
-    const feedback = get("scenario-feedback");
     feedback.textContent = "";
     try {
       const response = await fetch("/api/scenario", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({action, source: get("scenario-source").value}),
+        body: JSON.stringify(payload),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Exercise action failed.");

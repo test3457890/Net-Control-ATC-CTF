@@ -116,12 +116,15 @@ class ScenarioTest(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("flask"), "Flask is required for the web smoke test")
     def test_web_workflow_requires_operator_and_updates_board(self):
-        from netcontrol.server.app import ROLE_KEY, create_app
+        from netcontrol.auth import hash_password
+        from netcontrol.server.app import create_app
 
         clock = Clock()
         with TemporaryDirectory() as directory:
             cfg = config.from_dict({
                 "exercise": "atc", "data_dir": directory,
+                "admin": {"admin_password_hash": hash_password("scenario-test-admin"),
+                          "operator_password_hash": hash_password("scenario-test-operator")},
                 "audio": {"output_backend": "null"},
                 "speech": {"tts_backend": "tone"},
             })
@@ -134,8 +137,9 @@ class ScenarioTest(unittest.TestCase):
                 with app.test_client() as client:
                     self.assertEqual(client.post("/api/scenario", json={"action": "start"}).status_code, 403)
                     self.assertEqual(client.get("/api/board").get_json()["board"], [])
-                    with client.session_transaction() as session:
-                        session[ROLE_KEY] = "admin"
+                    self.assertEqual(client.post("/login", data={
+                        "role": "admin", "password": "scenario-test-admin",
+                    }).status_code, 302)
                     state = client.post("/api/scenario", json={"action": "start"}).get_json()
                     self.assertEqual(state["status"], "running")
                     self.assertEqual(len(client.get("/api/board?team=Crew").get_json()["board"]), 1)
@@ -151,6 +155,16 @@ class ScenarioTest(unittest.TestCase):
                     self.assertEqual(client.get("/api/scenario").get_json()["status"], "complete")
                     self.assertEqual(client.post("/api/atc/say", json={"heard": "radio check"}).get_json()["reason"],
                                      "exercise_radio_unavailable")
+                    self.assertEqual(client.post("/api/scenario", json={"action": "stop"}).status_code, 200)
+                    operator = app.test_client()
+                    operator.post("/login", data={"role": "operator", "password": "scenario-test-operator"})
+                    self.assertEqual(operator.post("/api/scenario", json={"action": "reset"}).status_code, 403)
+                    self.assertEqual(client.post("/api/scenario", json={"action": "reset"}).status_code, 403)
+                    reset = client.post("/api/scenario", json={
+                        "action": "reset", "admin_password": "scenario-test-admin",
+                    })
+                    self.assertEqual(reset.status_code, 200)
+                    self.assertEqual(station.store.solves()[0]["points"], 100)
             finally:
                 station.close()
 
