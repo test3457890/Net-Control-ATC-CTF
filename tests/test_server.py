@@ -86,6 +86,26 @@ def test_sign_in_rejects_cross_origin_form_submissions(client):
     assert client.get("/admin").status_code == 302
 
 
+def test_sign_out_revokes_the_server_side_staff_session(app, admin):
+    original = admin.get_cookie("session")
+    assert original is not None
+    admin.post("/logout")
+    other = app.test_client()
+    other.set_cookie("session", original.value)
+    assert other.get("/api/admin/state").status_code == 403
+
+
+def test_operator_sign_in_is_local_unless_enabled(app, station):
+    remote = {"REMOTE_ADDR": "192.0.2.10"}
+    login = {"role": "operator", "password": OPERATOR_PASSWORD}
+    client = app.test_client()
+    assert client.post("/login", data=login, environ_overrides=remote).status_code == 403
+    station.cfg.admin.allow_remote_operator = True
+    assert client.post("/login", data=login, environ_overrides=remote).status_code == 302
+    assert client.get("/api/state", environ_overrides=remote).status_code == 200
+    assert client.get("/api/admin/state", environ_overrides=remote).status_code == 403
+
+
 def test_the_form_lists_only_unlocked_tasks(client):
     body = client.get("/?team=Team+One").data.decode()
     assert "Alpha Task" in body
@@ -483,7 +503,9 @@ def test_the_login_page_says_which_passwords_are_unset(station):
 
 
 def issue_competitor_code(admin, team, action="create"):
-    response = admin.post("/admin/competitors", data={"team": team, "action": action})
+    response = admin.post("/admin/competitors", data={
+        "team": team, "action": action, "admin_password": ADMIN_PASSWORD,
+    })
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
     return re.search(rb'id="issued-crew-code">([a-zA-Z0-9_-]+)<', response.data)[1].decode("ascii")
@@ -524,7 +546,15 @@ def test_replacing_a_competitor_code_preserves_scores_and_ends_old_sessions(app,
     client = app.test_client()
     station.store.record_solve("Existing Crew", "alpha", 100, False)
     original = issue_competitor_code(admin, "Existing Crew")
-    assert admin.post("/admin/competitors", data={"team": "Existing Crew", "action": "create"}).status_code == 409
+    assert admin.post("/admin/competitors", data={
+        "team": "Existing Crew", "action": "replace",
+    }).status_code == 403
+    assert admin.post("/admin/competitors", data={
+        "team": "Existing Crew", "action": "replace", "admin_password": "incorrect",
+    }).status_code == 403
+    assert admin.post("/admin/competitors", data={
+        "team": "Existing Crew", "action": "create", "admin_password": ADMIN_PASSWORD,
+    }).status_code == 409
     assert client.post("/competitor/login", data={"team": "Existing Crew", "code": original}).status_code == 302
     replacement = issue_competitor_code(admin, "Existing Crew", action="replace")
     assert client.get("/api/board").status_code == 401

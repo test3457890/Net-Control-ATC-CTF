@@ -139,11 +139,21 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     # the signed session cookie Flask itself manages.
 
     auth = authenticator or authmod.build_authenticator(cfg)
+    crew_auth = authmod.Authenticator(max_failures=auth.max_failures, lockout_s=auth.lockout_s)
+    staff_sessions = authmod.SessionGrants(cfg.admin.session_minutes * 60)
+    crew_sessions = authmod.SessionGrants(cfg.admin.session_minutes * 60)
     plans = plans if plans is not None else fp.FlightPlanStore(store=store)
     app.config["AUTHENTICATOR"] = auth
 
     def current_role() -> str:
-        return session.get(ROLE_KEY, "")
+        if session.get(ROLE_KEY) == authmod.COMPETITOR:
+            return crew_sessions.role(session.get("crew_token", ""))
+        return staff_sessions.role(session.get("staff_token", ""))
+
+    def end_session():
+        staff_sessions.revoke(session.get("staff_token", ""))
+        crew_sessions.revoke(session.get("crew_token", ""))
+        session.clear()
 
     def competitor_team() -> str:
         if "competitor_team" not in g:
@@ -159,12 +169,17 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     def has_role(required: str) -> bool:
         role = current_role()
+        if role == authmod.ADMIN and not staff_client_allowed(authmod.ADMIN):
+            return False
+        if role == authmod.OPERATOR and not staff_client_allowed(authmod.OPERATOR):
+            return False
         if required == authmod.OPERATOR:
             return role in (authmod.OPERATOR, authmod.ADMIN)
         return role == authmod.ADMIN
 
-    def admin_client_allowed() -> bool:
-        return cfg.admin.allow_remote or _is_loopback(request.remote_addr)
+    def staff_client_allowed(role) -> bool:
+        remote_enabled = cfg.admin.allow_remote if role == authmod.ADMIN else cfg.admin.allow_remote_operator
+        return remote_enabled or _is_loopback(request.remote_addr)
 
     def refuse_remote_admin():
         message = "Administration is available from this workstation."
@@ -176,7 +191,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         def decorate(view):
             @functools.wraps(view)
             def wrapper(*args, **kwargs):
-                if required == authmod.ADMIN and not admin_client_allowed():
+                if required == authmod.ADMIN and not staff_client_allowed(authmod.ADMIN):
                     return refuse_remote_admin()
                 if has_role(required):
                     return view(*args, **kwargs)
@@ -212,13 +227,18 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         code = str(request.form.get("code", ""))[:256]
         destination = url_for("flightplan_form") if request.form.get("next") == "/flightplan" else url_for("form")
         credentials = store.competitor_credentials(team)
-        result = auth.authenticate_competitor(code, credentials[0] if credentials else "",
-                                              request.remote_addr or "?")
+        result = crew_auth.authenticate_competitor(code, credentials[0] if credentials else "",
+                                                   request.remote_addr or "?")
         if not credentials or not result.ok:
-            message = "Wait a few minutes and try again." if result.retry_after_s else "Incorrect team name or access code."
-            return render_template("competitor_login.html", destination=destination, team=team, error=message), 401
-        session.clear()
-        session.update({ROLE_KEY: authmod.COMPETITOR, "team": team, "credential_id": credentials[1]})
+            message = result.reason if result.busy else (
+                "Wait a few minutes and try again." if result.retry_after_s else "Incorrect team name or access code."
+            )
+            return render_template("competitor_login.html", destination=destination, team=team, error=message), (
+                429 if result.busy else 401
+            )
+        end_session()
+        session.update({ROLE_KEY: authmod.COMPETITOR, "team": team, "credential_id": credentials[1],
+                        "crew_token": crew_sessions.issue(authmod.COMPETITOR)})
         return redirect(destination)
 
     @app.route("/admin/competitors", methods=["GET", "POST"])
@@ -231,6 +251,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             action = request.form.get("action")
             if not team or action not in ("create", "replace"):
                 error, status = "Enter a team name and choose an account action.", 400
+            elif (denied := confirm_admin(request.form)) is not None:
+                error, status = denied
             else:
                 new_code = secrets.token_urlsafe(18)
                 saved = store.set_competitor_credentials(
@@ -244,6 +266,17 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                     error, status = "That account already exists." if action == "create" else "That account was not found.", 409
         return render_template("competitor_accounts.html", teams=store.competitor_teams(),
                                team=team, code=code, error=error), status
+
+    def confirm_admin(data):
+        password = data.get("admin_password")
+        if not isinstance(password, str) or not password or len(password) > 256:
+            return "Enter the Administrator password to confirm this change.", 403
+        result = auth.confirm_admin(password, request.remote_addr or "?")
+        if result.ok:
+            return None
+        return ("Administrator confirmation is temporarily unavailable. Try again shortly.", 429) if (
+            result.retry_after_s
+        ) else ("Administrator password confirmation failed.", 403)
 
     def render_login(next_path, role=None, error="", startup=False):
         missing = auth.missing()
@@ -273,8 +306,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/login")
     def do_login():
         role = (request.form.get("role") or authmod.OPERATOR).strip().lower()
-        if role == authmod.ADMIN and not admin_client_allowed():
-            return refuse_remote_admin()
+        if role in authmod.ROLES and not staff_client_allowed(role):
+            if role == authmod.ADMIN:
+                return refuse_remote_admin()
+            return "Operator sign-in is available from this workstation.", 403
         password = str(request.form.get("password") or "")[:256]
         next_path = request.form.get("next") or "/console"
         startup = request.form.get("startup") == "1"
@@ -284,10 +319,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
         if not result.ok:
             store.log("auth_failed", f"{role} from {request.remote_addr}")
-            return render_login(next_path, role=role, error=result.reason, startup=startup), 401
+            return render_login(next_path, role=role, error=result.reason, startup=startup), (429 if result.busy else 401)
 
-        session.clear()
-        session[ROLE_KEY] = result.role
+        end_session()
+        session["staff_token"] = staff_sessions.issue(result.role)
         store.log("auth_ok", f"{result.role} from {request.remote_addr}")
         # Only ever redirect somewhere inside this application.
         if not next_path.startswith("/") or next_path.startswith("//"):
@@ -297,7 +332,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/logout")
     def logout():
         was_competitor = current_role() == authmod.COMPETITOR
-        session.clear()
+        end_session()
         return redirect(url_for("competitor_login" if was_competitor else "login"))
 
     def wants_json() -> bool:
@@ -573,7 +608,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             channel=cfg.channel,
             channels=bands.for_service(cfg.profile.name),
             integrity=bands.integrity_report(),
-            auth_failures=auth.failed_attempts(),
+            auth_failures=auth.failed_attempts() + crew_auth.failed_attempts(),
             scenario_enabled=scenario is not None,
             scenario_linked_available=bool(scenario and scenario.exercise == "flight-sim"),
         )
@@ -591,6 +626,12 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         if not isinstance(payload, dict):
             return jsonify({"error": "Send an exercise action."}), 400
         action = clean(payload.get("action"), 16)
+        if action == "reset":
+            if not has_role(authmod.ADMIN):
+                return jsonify(error="Only an Administrator can reset the rehearsal."), 403
+            if (denied := confirm_admin(payload)) is not None:
+                error, status = denied
+                return jsonify(error=error), status
         try:
             state = scoreboard.scenario_command(action, clean(payload.get("source", "rehearsal"), 16))
         except ValueError as exc:

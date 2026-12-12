@@ -128,6 +128,7 @@ def capture():
             page.goto(base+'/admin')
             page.get_by_role('link', name='Competitor accounts').click()
             page.get_by_label('Team name').fill('Demo Crew')
+            page.get_by_label('Administrator password', exact=True).fill(secret)
             page.get_by_role('button', name='Create account').click()
             access_code = page.locator('#issued-crew-code').inner_text()
             crew = browser.new_page(viewport={'width':320, 'height':844})
@@ -143,8 +144,18 @@ def capture():
             assert not crew.get_by_label('Team', exact=True).is_editable()
             assert crew.evaluate('document.documentElement.scrollWidth <= innerWidth')
             assert crew.request.get(base+'/api/admin/state').status == 403
-            page.get_by_role('button', name='Replace access code for Demo Crew').click()
+            replace = page.locator('li').filter(has=page.get_by_role('button', name='Replace access code for Demo Crew'))
+            replace.get_by_label('Administrator password').fill(secret)
+            replace.get_by_role('button', name='Replace access code for Demo Crew').click()
             assert crew.request.get(base+'/api/board').status == 401
+            page.get_by_role('link', name='Back to Administration').click()
+            page.locator('[data-scenario-action="stop"]').click()
+            expect(page.locator('#scenario-state')).to_contain_text('stopped')
+            page.locator('[data-scenario-action="reset"]').click()
+            expect(page.locator('#scenario-feedback')).to_contain_text('Enter the Administrator password')
+            page.get_by_label('Administrator password to reset').fill(secret)
+            page.locator('[data-scenario-action="reset"]').click()
+            expect(page.locator('#scenario-state')).to_contain_text('ready')
             browser.close()
         print('Captured four Demo screenshots; desktop, mobile, channel handler and browser error checks passed.')
     finally:

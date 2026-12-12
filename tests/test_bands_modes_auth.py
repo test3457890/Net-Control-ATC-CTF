@@ -373,6 +373,15 @@ def test_repeated_failures_lock_the_account():
     assert result.retry_after_s > 0
 
 
+def test_new_password_checks_fail_fast_when_verification_is_busy():
+    authenticator = _authenticator()
+    with authenticator._password_slots, authenticator._password_slots:
+        result = authenticator.authenticate(auth.ADMIN, "admin-pass")
+        assert result.busy and not result.ok
+        assert authenticator.failed_attempts() == 0
+    assert authenticator.authenticate(auth.ADMIN, "admin-pass").ok
+
+
 def test_the_lockout_expires():
     class Clock:
         now = 0.0

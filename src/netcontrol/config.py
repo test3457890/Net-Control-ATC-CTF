@@ -216,6 +216,7 @@ class AdminSection:
     # Retained so existing station files continue to load.
     bind_host: str = "127.0.0.1"
     allow_remote: bool = False
+    allow_remote_operator: bool = False
 
     # How long a console or admin session stays privileged before signing out.
     session_minutes: int = 60
