@@ -13,7 +13,7 @@ from urllib.parse import urlencode
 import pytest
 
 from netcontrol import auth, updates
-from netcontrol.desktop import StationProcess
+from netcontrol.desktop import CHECK_MS, Launcher, StationProcess
 
 
 def wait_ready(station):
@@ -152,6 +152,26 @@ def test_startup_checks_the_identity_of_the_managed_child(monkeypatch, tmp_path)
 
     monkeypatch.setattr("netcontrol.desktop.HTTPConnection", ForeignServer)
     assert not station.ready()
+
+
+def test_manual_and_periodic_checks_share_the_same_read_only_worker(monkeypatch):
+    revision = updates.Revision("a" * 40, "b" * 40)
+    attempts = []
+    timers = []
+    launcher = Launcher.__new__(Launcher)
+    launcher.busy = False
+    launcher.status = type("Status", (), {"set": lambda self, value: None})()
+    launcher.window = type(
+        "Window", (), {"after": lambda self, delay, action: timers.append((delay, action))}
+    )()
+    launcher.worker = lambda task: attempts.append(task())
+    monkeypatch.setattr(updates, "check", lambda root: revision)
+    launcher.check()
+    launcher.periodic()
+    launcher.busy = True
+    launcher.periodic()
+    assert attempts == [("checked", revision), ("checked", revision)]
+    assert timers == [(CHECK_MS, launcher.periodic), (CHECK_MS, launcher.periodic)]
 
 
 @pytest.mark.skipif(os.environ.get("NETCONTROL_INSTALL_TEST") != "1",

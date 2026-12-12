@@ -20,6 +20,8 @@ jobs:
       - run: node --check src/netcontrol/server/static/scenario.js
       - run: node --check src/netcontrol/server/static/channel.js
       - run: node --check src/netcontrol/server/static/workstation.js
+      - name: Fresh Linux bootstrap
+        run: python install/bootstrap.py --venv "$RUNNER_TEMP/netcontrol-bootstrap" --dev
 
   browser:
     runs-on: ubuntu-latest

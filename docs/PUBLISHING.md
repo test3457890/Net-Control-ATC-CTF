@@ -2,11 +2,11 @@
 
 ## Repository About description
 
-Suggested description, ready to paste into the repository's About settings:
+The repository About section uses this description:
 
 > Local ATC communications and aviation cybersecurity CTF simulator with crew scoring, timed exercises, simulator telemetry integration, and an operator console. For training and demonstration only.
 
-Suggested topics: `atc`, `aviation`, `cybersecurity`, `ctf`, `flight-simulator`, `python`, `training`.
+Published topics: `atc`, `aviation`, `cybersecurity`, `ctf`, `flight-simulator`, `python`, `training`.
 
 ## Documentation and screenshots
 
@@ -16,11 +16,9 @@ Keep solutions, real participant records, credentials and local contact details 
 
 ## Native GitHub Wiki
 
-The review branch contains ready-to-publish pages under `docs/wiki/`. GitHub stores its native Wiki in a separate Git repository, so merging this PR alone does not populate the Wiki tab.
+The [native Wiki](https://github.com/test3457890/Net-Control-ATC-CTF/wiki) contains Home, Exercises, and a custom sidebar. The managed source pages are under `docs/wiki/`. The Wiki is stored separately from this checkout.
 
-1. Enable Wikis in repository Settings if necessary.
-2. Open the repository Wiki tab, create the first Home page, and save it. This initializes the separate wiki repository.
-3. From an authenticated local Git environment, preview and then publish the managed pages:
+From an authenticated local Git environment, preview and then publish future changes to the managed pages:
 
 ```sh
 python scripts/publish_wiki.py
@@ -29,4 +27,4 @@ python scripts/publish_wiki.py --apply
 
 The script publishes only the filenames present under `docs/wiki`; it preserves other wiki pages. It commits and pushes through your existing Git credentials and does not create tokens. Review the Home page and sidebar after publishing. Main-repository documentation remains the canonical reference and is linked from the wiki; update it through PRs. Publish wiki pages from a reviewed checkout after merging.
 
-The current environment could read the main repository but could not clone the separate wiki repository. Native Wiki publication is therefore not verified or claimed complete.
+The pinned reviewer and setup references in the Wiki lead back to the canonical repository or the pending workstation PR. Review those links whenever the workstation work is merged or moved to a different PR.

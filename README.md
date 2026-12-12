@@ -1,48 +1,39 @@
 # Net Control ATC CTF
 
-A local ATC communications and aviation cybersecurity training simulator. Crews work through timed exercises, file flight plans and submit answers while an operator manages communications and scoring from a dedicated console.
+**A local aviation communications and cybersecurity training workstation.** Crews respond to timed cues, file flight plans, and submit challenge answers. Instructors run the exercise, manage communications, and track crew scores from a separate controller position.
 
-The three built-in Demo exercises cover ATC callsigns and readbacks, flight simulator incident cues, and cyber-defense verification. An optional read-only simulator feed can link the flight-sim exercise's timing to aircraft state. The instructor controls any native cockpit failures separately.
+[Quick start](START_HERE.md) · [Windows setup and updates](docs/UPDATES.md) · [Screenshots](docs/SCREENSHOTS.md) · [Team checklist](docs/ATC-CTF-Team-Build-Plan.md) · [Verify the build](docs/VERIFICATION.md)
 
-![Net Control exercise workstation](docs/screenshots/01-exercise-control.png)
+[![Communications workstation in the running Demo application](docs/screenshots/02-communications.png)](docs/SCREENSHOTS.md)
 
-[Start here](START_HERE.md) · [Install and updates](docs/UPDATES.md) · [Documentation](docs/README.md) · [Screenshots](docs/SCREENSHOTS.md) · [Pilot walkthrough](docs/PILOT-REVIEW.md)
+## Choose an exercise
 
-## Install and run
-
-Python 3.11+ is required. Git is required for updates.
-
-```sh
-git clone https://github.com/test3457890/Net-Control-ATC-CTF.git
-cd Net-Control-ATC-CTF
-python install/bootstrap.py
-```
-
-Follow [Start Here](START_HERE.md) to configure passwords and select an exercise. On Windows, double-click `launch-windows.cmd`; on Linux/macOS run `./launch.sh` with Tk installed. The desktop launcher checks GitHub main and offers an Install update and run button. See [update behavior and recovery](docs/UPDATES.md).
-
-## What you can test
-
-| Mode | Training focus |
+| Mode | What crews practice |
 | --- | --- |
-| `atc` | Callsigns, hold-position readbacks, simulated radio loss and tower lights |
-| `flight-sim` | Simulated fire, radio loss, stale position feed and phase-linked timing |
-| `cyber-defense` | Conflicting fictional cues, independent verification and recovery |
+| **ATC** · `atc` | Callsign identification, hold-position readbacks, simulated radio loss, and tower light cues. |
+| **Flight Simulator** · `flight-sim` | Responding to simulated fire and radio loss. An optional read-only feed ties cue timing to aircraft state. |
+| **Cyber Defense** · `cyber-defense` | Comparing fictional reports, spotting conflicting instructions, and verifying recovery after a simulated outage. |
 
-The default ATC controller uses fixed phrases and asks the pilot to stand by when a request needs controller clearance or action. A filed or accepted flight plan never grants movement clearance. Demo mode cannot key a radio.
+Run all three in **Demo** with fictional data and no radio hardware. The app presents exercise cues. The instructor uses the simulator's separate controls to mirror cockpit failures.
 
-This is prototype training software, not operational ATC equipment or certified flight training. Physical simulator, headset, Windows workstation and pilot acceptance remain separate checks. Public source contains sample challenge answers; organizers should keep competition-specific packs private.
+## Run it locally
 
-## Documentation and verification
+Install **Python 3.11 or newer with Tk** and **Git**. For the build under review, use the [workstation PR](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1). The PR describes how to check out that revision for team testing.
 
-- [Team setup and acceptance](docs/ATC-CTF-Team-Build-Plan.md)
-- [Independent review brief](docs/VERIFICATION.md) and [software review results](docs/REVIEW-2026-12-11.md)
-- [ATC behavior](docs/ATC.md), [flight plans](docs/FLIGHTPLANS.md), and [simulator integration](docs/SIMULATOR.md)
-- [Security](docs/SECURITY.md) and [operating responsibilities](docs/LEGAL.md)
-- [Interface design references](docs/DESIGN.md)
-- [About description and wiki publication](docs/PUBLISHING.md)
+1. On Windows, run `launch-windows.cmd`. On Linux or macOS, run `./launch.sh`. A fresh checkout gets a local virtual environment and starter configuration.
+2. Generate a local administrator password hash and select an exercise in `config/station.toml`. Follow the [first-run guide](START_HERE.md).
+3. Open the launcher, choose **Start station / open administration**, then select **Timed rehearsal** and **Start**. Open the crew view in a second browser window.
 
-```sh
-python -m pytest -q
-python -m pytest -q tests/exercise_smoke.py tests/pilot_demo_smoke.py
-node --check src/netcontrol/server/static/scenario.js
-```
+The launcher checks official `main`. Installing an update requires an explicit click and a clean `main` checkout. See [recovery and update safeguards](docs/UPDATES.md).
+
+## Verification and readiness
+
+- **Hardware-free team rehearsal** uses the tested Demo workstation and fictional fixtures.
+- **Windows** has hosted install, update, and process-lifecycle checks. Confirm the interactive launcher on the workstation the team will use.
+- **External pilot and simulator sessions** need cabinet telemetry, headset, and pilot walkthrough checks. See the [acceptance checklist](docs/ATC-CTF-Team-Build-Plan.md).
+
+A filed or accepted flight plan does not authorize movement. The public repository contains sample exercise answers. Keep competition-specific packs private.
+
+For training and demonstration only.
+
+[Developer guide](docs/DEVELOPERS.md) · [Design notes](docs/DESIGN.md) · [Simulator setup](docs/SIMULATOR.md) · [Wiki](https://github.com/test3457890/Net-Control-ATC-CTF/wiki)
