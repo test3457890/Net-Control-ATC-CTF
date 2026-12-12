@@ -2,7 +2,7 @@
 
 Copy this file into the reviewing AI. Perform an independent, read-only review. Provide evidence and findings before recommending that the team use the build.
 
-Independently verify Net Control ATC CTF at `https://github.com/test3457890/Net-Control-ATC-CTF`. Fetch the head of [PR #1](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1) and record both its SHA and the SHA you actually test. Use a clean, disposable checkout, Demo mode, and fictional data. Leave the PR, repository, Wiki, shared files and running stations untouched. Use application-provided scenario cues for the cyber exercises.
+Independently verify Net Control ATC CTF at `https://github.com/test3457890/Net-Control-ATC-CTF`. Fetch the current `main` branch and record its SHA and the SHA you actually test. Use a specific commit when the review request names one. Use a clean, disposable checkout, Demo mode, and fictional data. Leave the PR, repository, Wiki, shared files and running stations untouched. Use application-provided scenario cues for the cyber exercises.
 
 ## Run the checks
 
@@ -18,7 +18,7 @@ node --check src/netcontrol/server/static/channel.js
 node --check src/netcontrol/server/static/workstation.js
 ```
 
-Report exact commands and results. Open the PR checks and verify the Linux suite, browser job and hosted Windows job against the tested head SHA. CI on an older SHA is historical evidence. Test a fresh setup using [Start Here](../START_HERE.md). Use a fresh data directory and disposable Demo credentials. Keep credentials, local addresses and real participant data out of the report.
+Report exact commands and results. Open the GitHub Actions run for the tested commit and verify the Linux, browser and hosted Windows jobs. CI on an older SHA is historical evidence. Test a fresh setup using [Start Here](../START_HERE.md). Use a fresh data directory and disposable Demo credentials. Keep credentials, local addresses and real participant data out of the report.
 
 ## Independently check the required behavior
 
@@ -35,7 +35,7 @@ Report exact commands and results. Open the PR checks and verify the Linux suite
 
 If the physical simulator, headset or pilot reviewer is unavailable, mark that check **Not run**. An on-site review should record the simulator version, whether parked and airborne data match the cockpit, what happens when the feed stops and returns, headset transcription accuracy, and the pilot's comments on phraseology and usability. The engine automates screen cues. Any mirrored native cockpit failure uses the instructor's own controls.
 
-For Windows, run `launch-windows.cmd --check-install` in a fresh checkout, then run the interactive launcher on the team's workstation. Use a disposable repository for the update exercise. Check a newer main revision, require install consent, verify the old process exits before the update, and check that the new instance starts fresh. Confirm that configuration, local score history and logs survive. Try checkout and dependency failure paths and verify that **Repair installation** is required after a failed preparation. Record hosted Windows process tests separately from the interactive workstation check.
+For Windows, run `launch-windows.cmd --check-install` in a fresh checkout, then run the interactive launcher on the team's workstation. Use a disposable repository for the update exercise. Check a newer main revision, require install consent, verify the old process exits before the update, and check that the new instance starts fresh. Confirm that configuration, local score history and logs survive. Try checkout and dependency failure paths and verify that **Repair installation** is required after a failed preparation. Record hosted Windows process and launcher-window tests separately from the interactive workstation check.
 
 ## Return a review report
 

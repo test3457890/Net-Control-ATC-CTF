@@ -18,7 +18,12 @@ Run all three in **Demo** with fictional data and no radio hardware. The app pre
 
 ## Run it locally
 
-Install **Python 3.11 or newer with Tk** and **Git**. For the build under review, use the [workstation PR](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1). The PR describes how to check out that revision for team testing.
+Install **Python 3.11 or newer with Tk** and **Git**. Clone the official `main` branch for team testing.
+
+```sh
+git clone --branch main https://github.com/test3457890/Net-Control-ATC-CTF.git
+cd Net-Control-ATC-CTF
+```
 
 1. On Windows, run `launch-windows.cmd`. On Linux or macOS, run `./launch.sh`. A fresh checkout gets a local virtual environment and starter configuration.
 2. Generate a local administrator password hash and select an exercise in `config/station.toml`. Follow the [first-run guide](START_HERE.md).
@@ -29,7 +34,7 @@ The launcher checks official `main`. Installing an update requires an explicit c
 ## Verification and readiness
 
 - **Hardware-free team rehearsal** uses the tested Demo workstation and fictional fixtures.
-- **Windows** has hosted install, update, and process-lifecycle checks. Confirm the interactive launcher on the workstation the team will use.
+- **Windows** has hosted install, update, process-lifecycle, and launcher-window checks. Confirm the interactive launcher on the workstation the team will use.
 - **External pilot and simulator sessions** need cabinet telemetry, headset, and pilot walkthrough checks. See the [acceptance checklist](docs/ATC-CTF-Team-Build-Plan.md).
 
 A filed or accepted flight plan does not authorize movement. The public repository contains sample exercise answers. Keep competition-specific packs private.

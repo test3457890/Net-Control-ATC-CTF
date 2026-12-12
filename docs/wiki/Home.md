@@ -4,7 +4,7 @@ A local training simulator combining ATC communications, aviation cybersecurity 
 
 - [Start here](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/START_HERE.md)
 - [Documentation index](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/docs/README.md)
-- [Workstation and screenshot preview](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1)
+- [Workstation screenshots](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/docs/SCREENSHOTS.md)
 - [Independent verification](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/docs/VERIFICATION.md)
 
-The versioned repository documentation is the source of truth. The workstation and updater are under review in the linked pull request.
+The versioned repository documentation is the source of truth. [Windows launcher setup and updates](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/docs/UPDATES.md) are documented on `main`.
