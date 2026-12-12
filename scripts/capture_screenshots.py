@@ -78,11 +78,14 @@ def capture():
             assert skip.evaluate("(node) => getComputedStyle(node).outlineStyle !== 'none'")
             page.keyboard.press('Enter')
             expect(page.locator('#workspace')).to_be_focused()
-            page.select_option('#role','admin'); page.fill('#password','incorrect-demo-password')
+            expect(page.locator('#role')).to_have_value('admin')
+            expect(page.get_by_text('No password is set for:', exact=False)).to_have_count(0)
+            page.fill('#password','incorrect-demo-password')
             page.get_by_role('button',name='Sign in',exact=True).click()
             expect(page.get_by_role('alert')).to_be_visible()
             errors[:] = [error for error in errors if "401" not in error]
-            page.select_option('#role','admin'); page.fill('#password',secret)
+            expect(page.locator('#role')).to_have_value('admin')
+            page.fill('#password',secret)
             page.get_by_role('button',name='Sign in',exact=True).click()
 
             page.wait_for_url(base+'/admin', timeout=5000)

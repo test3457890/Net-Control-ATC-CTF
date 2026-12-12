@@ -66,6 +66,13 @@ def test_the_message_form_loads(client):
     assert b"Station calling" in response.data
 
 
+def test_browser_tab_icon_is_public(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.mimetype.startswith("image/")
+    assert response.data.startswith(b"\x00\x00\x01\x00")
+
+
 def test_the_form_lists_only_unlocked_tasks(client):
     body = client.get("/?team=Team+One").data.decode()
     assert "Alpha Task" in body
@@ -400,6 +407,22 @@ def test_a_channel_change_is_logged(admin, station):
 def test_failed_sign_ins_are_logged(client, station):
     sign_in(client, "admin", "guess")
     assert any(e["event"] == "auth_failed" for e in station.store.log_entries())
+
+
+def test_sign_in_suggests_the_destination_role_and_retains_the_submitted_role(client):
+    assert b'value="operator" selected' in client.get("/console", follow_redirects=True).data
+    assert b'value="admin" selected' in client.get("/admin", follow_redirects=True).data
+    failed = sign_in(client, "admin", "guess")
+    assert failed.status_code == 401
+    assert b'value="admin" selected' in failed.data
+
+
+def test_an_admin_only_station_defaults_to_its_configured_role(station):
+    station.cfg.admin.operator_password_hash = ""
+    app = create_app(station.cfg, station.controller, station.scoreboard, station.store)
+    body = app.test_client().get("/login").data
+    assert b'value="admin" selected' in body
+    assert b'netcontrol passwd' not in body
 
 
 def test_the_login_page_says_which_passwords_are_unset(station):
