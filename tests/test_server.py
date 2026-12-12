@@ -377,9 +377,11 @@ def test_the_log_endpoint_returns_both_tables(console):
     assert "transmissions" in payload and "log" in payload
 
 
-def test_the_export_downloads_the_whole_event(console, station):
+def test_the_export_requires_an_administrator_password(admin, console, station):
     station.store.ensure_team("Team One")
-    response = console.get("/api/export")
+    assert console.post("/api/export", data={"admin_password": ADMIN_PASSWORD}).status_code == 403
+    assert admin.post("/api/export").status_code == 403
+    response = admin.post("/api/export", data={"admin_password": ADMIN_PASSWORD})
     assert response.headers["Content-Disposition"].endswith("net-log.json")
     assert json.loads(response.data)["teams"][0]["name"] == "Team One"
 

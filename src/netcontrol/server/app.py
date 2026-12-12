@@ -903,9 +903,12 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             }
         )
 
-    @app.get("/api/export")
-    @console_only
+    @app.post("/api/export")
+    @admin_only
     def api_export():
+        if (denied := confirm_admin(request.form)) is not None:
+            error, status = denied
+            return error, status
         return Response(
             store.export_json(),
             mimetype="application/json",
