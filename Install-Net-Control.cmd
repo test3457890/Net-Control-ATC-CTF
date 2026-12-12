@@ -96,6 +96,8 @@ try {
         $shortcut = $shell.CreateShortcut((Join-Path $programs 'Net Control ATC CTF.lnk'))
         $shortcut.TargetPath = $launcher
         $shortcut.WorkingDirectory = $workstation
+        $icon = Join-Path $workstation 'src\netcontrol\server\static\favicon.ico'
+        $shortcut.IconLocation = "$icon,0"
         $shortcut.Save()
         Write-Host 'Installed. Open Net Control ATC CTF from the Start menu.'
         Start-Process -FilePath $launcher -WorkingDirectory $workstation

@@ -19,7 +19,7 @@ The launcher checks the official GitHub `main` branch in the background at start
 1. End the exercise and select Install update and run.
 2. Confirm that the current training session can end.
 3. The launcher asks its own Demo child to shut down through the private process pipe and waits for it to exit. An occupied port or a running station from the same checkout blocks installation, even if that station uses another port.
-4. It applies only a fast-forward update to the checked commit, installs dependencies from `./src`, and validates Demo configuration. The launcher reopens with the updated code and opens administration when the new station is ready. You start the next exercise from Administration.
+4. It applies only a fast-forward update to the checked commit, installs dependencies from `./src`, and validates Demo configuration. The launcher reopens with the updated code and opens sign-in when the new station is ready. Sign in as Administrator to start the next exercise.
 
 Configuration, credentials, local scores and logs are ignored by Git and preserved. An update can change application behavior or database interpretation, so back up `config` and `var` before an event. The updater never resets, stashes, switches branches, or force-overwrites local work. Modified files, untracked source files, divergence, an unofficial origin, or a moving remote revision stop installation.
 

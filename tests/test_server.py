@@ -450,6 +450,20 @@ def test_sign_in_suggests_the_destination_role_and_retains_the_submitted_role(cl
     assert b'value="admin" selected' in failed.data
 
 
+def test_startup_sign_in_offers_both_roles_and_routes_staff_to_their_workspace(app):
+    for role, password, expected in (
+        ("admin", ADMIN_PASSWORD, "/admin"),
+        ("operator", OPERATOR_PASSWORD, "/console"),
+    ):
+        client = app.test_client()
+        page = client.get("/sign-in")
+        assert page.status_code == 200
+        assert b"Staff sign-in" in page.data
+        assert b"Competitor sign-in" in page.data
+        result = client.post("/login", data={"startup": "1", "role": role, "password": password})
+        assert result.headers["Location"] == expected
+
+
 def test_an_admin_only_station_defaults_to_its_configured_role(station):
     station.cfg.admin.operator_password_hash = ""
     app = create_app(station.cfg, station.controller, station.scoreboard, station.store)

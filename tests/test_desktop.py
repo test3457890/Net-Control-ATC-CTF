@@ -164,7 +164,7 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
 
         launcher.start_button.invoke()
         wait_for(lambda: len(opened_urls) == 1)
-        assert opened_urls == [launcher.station.admin_url]
+        assert opened_urls == [launcher.station.sign_in_url]
         assert launcher.run_status.get() == "Demo station running."
         assert request(launcher.station, "GET", "/admin")[0] == 302
         status, cookie, _ = request(launcher.station, "POST", "/login",
