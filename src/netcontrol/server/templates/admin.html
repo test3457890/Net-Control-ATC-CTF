@@ -19,8 +19,16 @@
     </div>
   </div>
 
-  <p class="caption">{{ mode.banner }}</p>
+  <div class="controls" role="group" aria-label="Administration workspaces">
+    <a class="btn link" href="{{ url_for('admin_competitors') }}">Competitor accounts</a>
+    <a class="btn link" href="{{ url_for('admin_activity') }}">Activity log</a>
+    <a class="btn link" href="/console">Operator console</a>
+    <form method="post" action="/logout">
+      <button class="btn" type="submit">Sign out</button>
+    </form>
+  </div>
 
+  <p id="portal-connection" class="caption" role="status"></p>
   <div class="admin-grid">
   {% if scenario_enabled %}
   <section class="traffic">
@@ -59,14 +67,14 @@
   </div>
 
   {% if service %}
-  <div class="traffic">
-    <div class="engraved">What this service requires of you</div>
+  <details class="traffic">
+    <summary class="engraved">Service requirements</summary>
     <p class="caption"><strong>Licence.</strong> {{ service.licence_detail }}</p>
     <p class="caption"><strong>Equipment.</strong> {{ service.certification_detail }}</p>
     <p class="caption">
       No software can verify either of these. They are your responsibility.
     </p>
-  </div>
+  </details>
   {% endif %}
 
   <div class="traffic">
@@ -95,7 +103,8 @@
     <p class="caption">
       Accept a plan to make it available for a pilot's flight-plan status request. Plan acceptance does not authorize aircraft movement.
     </p>
-    <div class="table-scroll" role="region" aria-label="Flight progress, scrollable table" tabindex="0"><table id="plans" class="plans" aria-label="Flight progress strips"></table></div>
+    <p id="plan-result" class="caption" role="status"></p>
+    <div id="plan-region" class="table-scroll" role="region" aria-label="Flight progress, scrollable table" tabindex="0"><table id="plans" class="plans" aria-label="Flight progress strips"></table></div>
   </div>
 
   <div class="traffic">
@@ -112,17 +121,18 @@
              placeholder="Say something as a pilot, for example: SIM172 requesting clearance">
       <button id="atc-send" class="btn">Send to ATC</button>
     </div>
-    <p id="atc-result" class="caption"></p>
+    <p id="atc-result" class="caption" role="status"></p>
   </div>
 
   <div class="traffic">
     <div class="engraved">Radio check</div>
     <button id="run-radiotest" class="btn">Run the radio check</button>
+    <p id="radio-status" class="caption" role="status"></p>
     <ul id="radiotest"></ul>
   </div>
 
-  <div class="traffic">
-    <div class="engraved">Integrity</div>
+  <details class="traffic">
+    <summary class="engraved">Integrity fingerprints</summary>
     <p class="caption">
       Fingerprints of the files that decide what may go on the air. If one of
       these changes and you did not change it, stop and find out why.
@@ -132,7 +142,8 @@
         <li>{{ name }} &nbsp; {{ digest }}</li>
       {% endfor %}
     </ul>
-  </div>
+    <a href="/api/admin/bands">Full band plan data</a>
+  </details>
 
   </div>
   <details class="traffic">
@@ -143,15 +154,6 @@
       <button class="btn" type="submit">Download event export</button>
     </form>
   </details>
-  <div class="controls">
-    <a class="btn link" href="{{ url_for('admin_activity') }}">Activity log</a>
-    <a class="btn link" href="{{ url_for('admin_competitors') }}">Competitor accounts</a>
-    <a class="btn link" href="/console">Operator console</a>
-    <a class="btn link" href="/api/admin/bands">Full band plan</a>
-    <form method="post" action="/logout">
-      <button class="btn" type="submit">Sign out</button>
-    </form>
-  </div>
 </main>
 <script src="{{ url_for('static', filename='admin.js') }}"></script>
 <script src="{{ url_for('static', filename='channel.js') }}"></script>

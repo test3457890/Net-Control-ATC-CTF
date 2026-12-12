@@ -184,15 +184,16 @@ class Launcher:
         self.content.grid()
         self.content.columnconfigure(0, weight=1)
         assets = Path(__file__).resolve().parent / "server" / "static"
-        original = tk.PhotoImage(file=assets / "flight-sim-cyber-team.png")
-        self.logo = original.subsample(max(1, round(17 / scale)))
+        logo_width = 192 if scale >= 1.4 else 160 if scale >= 1.15 else 128
+        self.logo = tk.PhotoImage(file=assets / f"launcher-logo-{logo_width}.png")
         window.iconphoto(True, self.logo)
         if sys.platform == "win32":
             window.iconbitmap(str(assets / "netcontrol-app.ico"))
         header = ttk.Frame(self.content)
         header.grid(row=0, column=0, sticky="ew", pady=(0, 15))
         ttk.Label(header, image=self.logo).pack(side="left", padx=(0, 12))
-        ttk.Label(header, text="Net Control ATC CTF", font=("Segoe UI", 19, "bold")).pack(side="left")
+        self.title_label = ttk.Label(header, text="Net Control ATC CTF", font=("Segoe UI", 19, "bold"))
+        self.title_label.pack(side="left")
         self.cards = ttk.Frame(self.content)
         self.cards.grid(row=1, column=0, sticky="ew")
         self.station_card = ttk.Frame(self.cards, style="Card.TFrame", padding=14)
@@ -230,7 +231,11 @@ class Launcher:
     def layout(self, width):
         scale = self.layout_scale
         wide = width >= round(690 * scale)
+        if getattr(self, "wide_layout", None) != wide:
+            self.wide_layout = wide
+            self.window.after(50, self.fit_height)
         panel_width = min(width - round(90 * scale), round(880 * scale))
+        self.title_label.configure(wraplength=max(round(145 * scale), panel_width - self.logo.width() - 24))
         left = (panel_width - round(12 * scale)) // 2 if wide else panel_width
         self.cards.columnconfigure(0, minsize=left)
         self.cards.columnconfigure(1, minsize=panel_width - left if wide else 0)
@@ -239,6 +244,14 @@ class Launcher:
                               sticky="nsew", pady=(0 if wide else 12, 0))
         for label in (self.update_status_label, self.station_status_label):
             label.configure(wraplength=left - round(40 * scale))
+
+    def fit_height(self):
+        scale = self.layout_scale
+        minimum = min(self.content.winfo_reqheight() + round(12 * scale),
+                      self.window.winfo_screenheight() - round(100 * scale))
+        self.window.minsize(round(420 * scale), minimum)
+        if self.window.winfo_ismapped() and self.window.winfo_height() < minimum:
+            self.window.geometry(f"{self.window.winfo_width()}x{minimum}")
 
     def refresh_buttons(self):
         pending = updates.recovery_marker(ROOT).exists()

@@ -3,6 +3,7 @@
   <a class="brand" href="{{ url_for('sign_in') }}"><img src="{{ url_for('static', filename='flight-sim-cyber-team.png') }}" width="42" height="37" alt=""><span>NET CONTROL / ATC CTF</span></a>
   <div class="station-mode">{{ station_mode.label }} <span>{{ station_exercise or 'Custom exercise' }}</span></div>
 </header>
+{% if not startup %}
 <nav class="workstation-nav" aria-label="Workstations">
   <a href="/">Crew messages</a><a href="/flightplan">Flight plans</a><a href="/scoreboard">Standings</a><a href="/console">Communications</a><a href="/admin">Administration</a>
   {% if competitor_team %}
@@ -13,5 +14,6 @@
   <a href="{{ url_for('competitor_login') }}">Competitor sign-in</a>
   {% endif %}
 </nav>
+{% endif %}
 <div class="training-banner">TRAINING SIMULATION <span>{{ station_mode.banner }}</span></div>
 <script src="{{ url_for('static', filename='workstation.js') }}" defer></script>
