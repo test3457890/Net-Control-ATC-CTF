@@ -1,4 +1,4 @@
-"""Who may reach the back end.
+"""Check staff and competitor credentials.
 
 Two levels, because they carry different risk:
 
@@ -6,9 +6,9 @@ Two levels, because they carry different risk:
     admin      can additionally change the channel, the mode, and the station
                settings, and can read the integrity report.
 
-Passwords are stored as scrypt hashes with a per credential salt. The plaintext
-is never written to the station file, never logged, and never returned by any
-endpoint. Failed attempts are counted and the account locks for a period, because
+Passwords and competitor access codes are stored as salted scrypt hashes. An
+administrator sees a competitor code once when they issue it. Failed attempts
+are counted and the account locks for a period, because
 a four digit password on a laptop at a public event is otherwise a matter of
 sitting down and typing.
 
@@ -25,9 +25,11 @@ import secrets
 import threading
 import time
 from dataclasses import dataclass, field
+from functools import cache
 
 OPERATOR = "operator"
 ADMIN = "admin"
+COMPETITOR = "competitor"
 ROLES = (OPERATOR, ADMIN)
 
 # scrypt parameters. n=2**15 takes roughly a tenth of a second on a laptop, which
@@ -83,6 +85,11 @@ def looks_hashed(value: str) -> bool:
     return isinstance(value, str) and value.startswith("scrypt$")
 
 
+@cache
+def _dummy_competitor_hash() -> str:
+    return hash_password(secrets.token_urlsafe(32))
+
+
 @dataclass
 class Attempt:
     failures: int = 0
@@ -136,7 +143,14 @@ class Authenticator:
         role = str(role).strip().lower()
         if role not in ROLES:
             return AuthResult(False, reason=f"Unknown role '{role}'.")
+        stored = self.admin_hash if role == ADMIN else self.operator_hash
+        return self._check_password(role, password, who, stored)
 
+    def authenticate_competitor(self, password: str, stored: str, who: str) -> AuthResult:
+        # Equal work for registered and unregistered team names.
+        return self._check_password(COMPETITOR, password, who, stored or _dummy_competitor_hash())
+
+    def _check_password(self, role: str, password: str, who: str, stored: str) -> AuthResult:
         with self._lock:
             state = self._attempts.setdefault(f"{role}:{who}", Attempt())
             now = float(self.clock())
@@ -153,7 +167,6 @@ class Authenticator:
                     retry_after_s=wait,
                 )
 
-            stored = self.admin_hash if role == ADMIN else self.operator_hash
             if not looks_hashed(stored):
                 self._record(role, who, False)
                 return AuthResult(

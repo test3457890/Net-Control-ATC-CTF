@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Competitor accounts | Net Control</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+{% include "workstation.html" %}
+<main id="workspace" class="panel" tabindex="-1">
+  <h1>Competitor accounts</h1>
+  {% if not teams %}
+  <p class="caption">Creating the first account requires teams to sign in for this exercise. To keep a team's existing scores, enter its exact team name.</p>
+  {% endif %}
+  {% if error %}<p class="caption" role="alert">{{ error }}</p>{% endif %}
+  {% if code %}
+  <section class="traffic" aria-label="Issued access code">
+    <p>Give this access code to <strong>{{ team }}</strong> privately. It is shown once.</p>
+    <p><code id="issued-crew-code">{{ code }}</code></p>
+  </section>
+  {% endif %}
+  <form method="post" class="say">
+    <label class="engraved" for="new-crew">Team name</label>
+    <input id="new-crew" name="team" maxlength="48" required>
+    <button class="btn" name="action" value="create" type="submit">Create account</button>
+  </form>
+  {% if teams %}
+  <section class="traffic" aria-labelledby="existing-crews">
+    <h2 id="existing-crews">Teams</h2>
+    <p class="caption">Replacing a code signs the team out and keeps its scores.</p>
+    <ul>
+      {% for name in teams %}
+      <li>
+        <form method="post" class="say">
+          <strong>{{ name }}</strong>
+          <input type="hidden" name="team" value="{{ name }}">
+          <button class="btn" name="action" value="replace" type="submit" aria-label="Replace access code for {{ name }}">Replace access code</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+  <a href="{{ url_for('admin_portal') }}">Back to Administration</a>
+</main>
+</body>
+</html>

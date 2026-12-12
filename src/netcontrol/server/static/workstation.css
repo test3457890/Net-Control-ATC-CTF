@@ -4,13 +4,15 @@
 .station-mode { color:#ffc964; font:13px Consolas,monospace; text-transform:uppercase; }
 .station-mode span { color:#bbcbd5; margin-left:16px; }
 .workstation-nav { display:flex; flex-wrap:wrap; gap:4px; background:#17212a; padding:8px 24px; border-bottom:1px solid #344651; }
-.workstation-nav a { padding:8px 12px; text-decoration:none; font-size:13px; color:#c0d4df; border:1px solid transparent; }
-.workstation-nav a:hover, .workstation-nav a[aria-current="page"] { border-color:#526f80; background:#2b3f4e; color:#fff; }
+.workstation-nav a, .workstation-nav .crew-signout { padding:8px 12px; text-decoration:none; font-size:13px; color:#c0d4df; border:1px solid transparent; }
+.workstation-nav form { margin:0; max-width:100%; }
+.workstation-nav .crew-signout { margin:0; background:transparent; font-family:inherit; overflow-wrap:anywhere; max-width:100%; }
+.workstation-nav a:hover, .workstation-nav a[aria-current="page"], .workstation-nav .crew-signout:hover { border-color:#526f80; background:#2b3f4e; color:#fff; }
 .training-banner { padding:8px 24px; background:#293235; color:#ffd181; font:11px/1.6 Consolas,monospace; letter-spacing:.06em; }
 .training-banner span { color:#c5d1d7; margin-left:18px; letter-spacing:0; }
 .skip { position:absolute; left:16px; top:-100px; background:#fff; color:#000; padding:12px; z-index:2; }
 .skip:focus { top:8px; }
-.skip:focus-visible, .workstation-nav a:focus-visible, #workspace:focus-visible {
+.skip:focus-visible, .workstation-nav a:focus-visible, .workstation-nav .crew-signout:focus-visible, #workspace:focus-visible {
   outline:3px solid #ffc964;
   outline-offset:-3px;
 }

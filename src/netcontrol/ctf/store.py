@@ -18,6 +18,11 @@ CREATE TABLE IF NOT EXISTS teams (
     name        TEXT PRIMARY KEY,
     joined_at   TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS competitor_accounts (
+    team             TEXT PRIMARY KEY,
+    password_hash    TEXT NOT NULL,
+    credential_id    TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS solves (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     team        TEXT NOT NULL,
@@ -111,6 +116,37 @@ class Store:
         with self._lock:
             rows = self.db.execute("SELECT * FROM teams ORDER BY joined_at").fetchall()
         return [Team(r["name"], r["joined_at"]) for r in rows]
+
+    def competitor_sign_in_required(self) -> bool:
+        with self._lock:
+            return self.db.execute("SELECT EXISTS(SELECT 1 FROM competitor_accounts)").fetchone()[0] == 1
+
+    def competitor_teams(self) -> list[str]:
+        with self._lock:
+            rows = self.db.execute("SELECT team FROM competitor_accounts ORDER BY team").fetchall()
+        return [row["team"] for row in rows]
+
+    def competitor_credentials(self, team: str) -> tuple[str, str] | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT password_hash, credential_id FROM competitor_accounts WHERE team = ?", (team,),
+            ).fetchone()
+        return (row["password_hash"], row["credential_id"]) if row else None
+
+    def set_competitor_credentials(self, team: str, password_hash: str, credential_id: str,
+                                   *, replace: bool = False) -> bool:
+        with self._lock, self.db:
+            if replace:
+                cursor = self.db.execute(
+                    "UPDATE competitor_accounts SET password_hash = ?, credential_id = ? WHERE team = ?",
+                    (password_hash, credential_id, team),
+                )
+            else:
+                cursor = self.db.execute(
+                    "INSERT INTO competitor_accounts (team, password_hash, credential_id) VALUES (?, ?, ?) "
+                    "ON CONFLICT(team) DO NOTHING", (team, password_hash, credential_id),
+                )
+            return cursor.rowcount == 1
 
     # ---------------------------------------------------------------- solves
 

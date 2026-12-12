@@ -122,6 +122,25 @@ def capture():
             page.goto(base+'/?team=Demo%20Crew')
             page.screenshot(path=str(out/'04-crew-mobile.png'),full_page=True)
             assert not errors, errors
+
+            page.goto(base+'/admin')
+            page.get_by_role('link', name='Competitor accounts').click()
+            page.get_by_label('Team name').fill('Demo Crew')
+            page.get_by_role('button', name='Create account').click()
+            access_code = page.locator('#issued-crew-code').inner_text()
+            crew = browser.new_page(viewport={'width':320, 'height':844})
+            crew.goto(base+'/flightplan')
+            expect(crew.get_by_role('heading', name='Competitor sign-in')).to_be_visible()
+            crew.get_by_label('Team name').fill('Demo Crew')
+            crew.get_by_label('Access code').fill(access_code)
+            crew.get_by_role('button', name='Sign in').click()
+            crew.wait_for_url(base+'/flightplan')
+            expect(crew.get_by_label('Team', exact=True)).to_have_value('Demo Crew')
+            assert not crew.get_by_label('Team', exact=True).is_editable()
+            assert crew.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert crew.request.get(base+'/api/admin/state').status == 403
+            page.get_by_role('button', name='Replace access code for Demo Crew').click()
+            assert crew.request.get(base+'/api/board').status == 401
             browser.close()
         print('Captured four Demo screenshots; desktop, mobile, channel handler and browser error checks passed.')
     finally:

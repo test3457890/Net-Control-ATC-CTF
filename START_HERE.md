@@ -2,7 +2,11 @@
 
 On x64 Windows 10 or 11, use [Install-Net-Control.cmd](Install-Net-Control.cmd). Choose **Download raw file** on GitHub and run the downloaded file while online. In the launcher, choose **Start station / open administration** and create your local administrator password. Sign in with the **Administrator** role. In Administration, choose **Timed rehearsal**, select **Start**, and open the crew view in a second browser window. Later, open **Net Control ATC CTF** from the Start menu.
 
-The first-run setup selects ATC if no exercise is configured. To choose a different exercise, stop the station and edit the top-level setting in `%LOCALAPPDATA%NetControlATCworkstationconfigstation.toml` using the table below.
+The first-run setup selects ATC if no exercise is configured. To choose a different exercise, stop the station and edit the top-level setting in `%LOCALAPPDATA%\NetControlATC\workstation\config\station.toml` using the table below.
+
+## Competitor sign-in
+
+Sign in as Administrator and open **Competitor accounts**. Create one account per team and share its team name and one-time-displayed access code privately. Crews choose **Competitor sign-in** in their own browser profile. Creating the first account requires crews to sign in for that exercise. Use the exact team name already on the standings to keep its scores. Replacing a code signs out that team and preserves its scores.
 
 ## Manual setup
 
