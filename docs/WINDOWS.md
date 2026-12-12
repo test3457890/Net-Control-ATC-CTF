@@ -9,6 +9,8 @@ and simulator hardware remains an on-site acceptance check. Start with the
 
 ## Installing
 
+For a Demo workstation, use the [double-click installer](UPDATES.md) on x64 Windows 10 or 11. To install from a manual checkout, follow the steps below.
+
 Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
 
 ```powershell

@@ -26,7 +26,7 @@ For the automatic exercises, see the [current first-run walkthrough](../START_HE
 
 ## Requirements
 
-Python 3.11 or newer. Flask and PyYAML are the only required packages.
+Python 3.11 or newer. The bootstrap installs the required packages declared in [pyproject.toml](../src/pyproject.toml).
 
 Everything else is optional and depends on the hardware you actually have:
 
@@ -68,6 +68,10 @@ SIGTERM so the interpreter exit hook runs and unkeys the transmitter. Do not
 change `KillSignal` to SIGKILL: that would leave a keyed radio.
 
 ## Windows
+
+For the Demo workstation on x64 Windows 10 or 11, use the [double-click setup](UPDATES.md). It installs its own Python and Git and adds a Start menu shortcut.
+
+### Manual checkout
 
 Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
 

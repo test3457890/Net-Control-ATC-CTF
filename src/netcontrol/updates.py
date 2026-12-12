@@ -47,8 +47,14 @@ def station_lock(root: Path) -> Path:
 
 
 def git(root: Path, *args: str) -> str:
+    executable = "git"
+    if os.name == "nt" and root.name == "workstation":
+        bundled_git = root.parent / "runtime" / "git" / "cmd" / "git.exe"
+        if bundled_git.is_file():
+            executable = str(bundled_git)
     try:
-        result = subprocess.run(["git", "-C", str(root), *args], capture_output=True,
+        result = subprocess.run([executable, "-C", str(root), *args], capture_output=True,
+                                env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="Never"),
                                 text=True, timeout=15 if args[0] == "ls-remote" else 90,
                                 check=True)
         return result.stdout.strip()

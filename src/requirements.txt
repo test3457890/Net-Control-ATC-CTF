@@ -1,6 +1,7 @@
 # Core. The package runs with only these.
 Flask>=3.0
 PyYAML>=6.0
+tomlkit>=0.13
 
 # Hardware. Install the ones that match the interface you built.
 # pyserial>=3.5        # serial_rts and serial_dtr keying

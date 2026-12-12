@@ -10,12 +10,13 @@ import secrets
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
 from pathlib import Path
 
-from . import config, updates
+from . import auth, config, updates
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = Path("config/station.toml")
@@ -28,6 +29,30 @@ def demo_config(root):
     if cfg.mode != "demo":
         raise updates.UpdateError("Select Demo mode before using the desktop launcher.")
     return cfg
+
+
+def set_demo_password(root, password):
+    import tomlkit
+
+    path = root / CONFIG
+    with updates.exclusive(updates.station_lock(root)):
+        if demo_config(root).admin.admin_password_hash:
+            raise updates.UpdateError("An administrator password is already configured.")
+        document = tomlkit.parse(path.read_text(encoding="utf-8"))
+        if not document.get("exercise"):
+            document["exercise"] = "atc"
+        if "admin" not in document:
+            document["admin"] = tomlkit.table()
+        document["admin"]["admin_password_hash"] = auth.hash_password(password)
+        data = tomlkit.dumps(document)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as output:
+            temporary = Path(output.name)
+            try:
+                output.write(data)
+                output.close()
+                temporary.replace(path)
+            finally:
+                temporary.unlink(missing_ok=True)
 
 
 class StationProcess:
@@ -122,6 +147,8 @@ class Launcher:
         self.revision = None
         self.messages = queue.Queue()
         self.busy = False
+        self.checking = False
+        self.restart = None
         self.start_deadline = None
         window.title("Net Control | Workstation launcher")
         window.geometry("680x480")
@@ -146,7 +173,7 @@ class Launcher:
         self.stop_button = ttk.Button(frame, text="Stop station", command=self.stop)
         for button in (self.check_button, self.update_button, self.repair_button, self.start_button, self.stop_button):
             button.pack(anchor="w", pady=3)
-        ttk.Label(frame, text="Clean main checkout required for updates. Use a Demo configuration with local credentials.",
+        ttk.Label(frame, text="Create your local administrator password when you first start the Demo station.",
                   wraplength=550).pack(anchor="w", pady=12)
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.after(POLL_MS, self.poll)
@@ -155,7 +182,7 @@ class Launcher:
 
     def refresh_buttons(self):
         pending = updates.recovery_marker(ROOT).exists()
-        self.check_button.configure(state="disabled" if self.busy else "normal")
+        self.check_button.configure(state="disabled" if self.busy or self.checking else "normal")
         actions = (
             (self.update_button, bool(self.revision and self.revision.available and not pending)),
             (self.repair_button, pending),
@@ -180,9 +207,20 @@ class Launcher:
         threading.Thread(target=run, daemon=True).start()
 
     def check(self):
-        if not self.busy:
-            self.status.set("Checking GitHub main…")
-            self.worker(lambda: ("checked", updates.check(ROOT)))
+        if self.busy or self.checking:
+            return
+        self.checking = True
+        self.revision = None
+        self.status.set("Checking GitHub main…")
+        self.refresh_buttons()
+
+        def run():
+            try:
+                self.messages.put(("checked", updates.check(ROOT)))
+            except updates.UpdateError as exc:
+                self.messages.put(("check-error", str(exc)))
+
+        threading.Thread(target=run, daemon=True).start()
 
     def periodic(self):
         self.check()
@@ -209,10 +247,10 @@ class Launcher:
         if self.station.port_open(cfg):
             raise updates.UpdateError("A separately started process is using the configured port. Stop it first.")
         updates.prepare(ROOT, sys.executable, revision)
-        return ("installed" if revision else "repaired", revision)
+        return ("installed" if revision else "repaired", None)
 
     def start(self):
-        from tkinter import messagebox
+        from tkinter import messagebox, simpledialog
         if self.busy:
             return
         if self.station.running:
@@ -220,6 +258,24 @@ class Launcher:
                 webbrowser.open(self.station.admin_url)
             return
         try:
+            if not demo_config(ROOT).admin.admin_password_hash:
+                password = simpledialog.askstring(
+                    "First-run setup", "Create a local administrator password (at least 8 characters).",
+                    show="*", parent=self.window,
+                )
+                if password is None:
+                    return
+                if len(password) < 8:
+                    raise ValueError("Use at least 8 characters for the administrator password.")
+                confirmation = simpledialog.askstring(
+                    "Confirm password", "Enter your administrator password again.",
+                    show="*", parent=self.window,
+                )
+                if confirmation is None:
+                    return
+                if confirmation != password:
+                    raise ValueError("The passwords did not match.")
+                set_demo_password(ROOT, password)
             self.station.start()
             self.start_deadline = time.monotonic() + 30
             self.run_status.set("Starting Demo station…")
@@ -247,30 +303,34 @@ class Launcher:
         except queue.Empty:
             pass
         else:
-            self.busy = False
-            if kind == "error":
+            if kind in ("checked", "check-error"):
+                self.checking = False
+                if kind == "checked":
+                    self.revision = result
+                    self.status.set(("Update available: " if result.available else "Up to date: ") + result.latest[:7])
+                else:
+                    self.status.set(result)
+            elif kind == "error":
+                self.busy = False
                 self.revision = None
                 self.status.set(result)
                 if not self.station.running:
                     self.start_deadline = None
                     self.run_status.set("Station stopped. Check var/launcher.log if startup failed.")
             else:
-                action, revision = result
+                self.busy = False
+                action, _ = result
                 if action == "closed":
                     self.window.destroy()
                     return
-                if action == "checked":
-                    self.revision = revision
-                    self.status.set(("Update available: " if revision.available else "Up to date: ") + revision.latest[:7])
-                elif action == "installed":
-                    self.revision = updates.Revision(revision.latest, revision.latest)
-                    self.status.set("Installed " + revision.latest[:7] + ". Starting a fresh Demo station.")
-                    self.start_deadline = None
-                    self.start()
+                if action == "installed":
+                    self.restart = "--start"
+                    self.window.destroy()
+                    return
                 elif action == "repaired":
-                    self.start_deadline = None
-                    self.run_status.set("Station stopped.")
-                    self.status.set("Installation repaired. Select Start station when ready.")
+                    self.restart = "--repaired"
+                    self.window.destroy()
+                    return
                 else:
                     self.start_deadline = None
                     self.run_status.set("Station stopped.")
@@ -297,20 +357,35 @@ class Launcher:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-install", action="store_true", help="validate dependencies and Demo configuration without opening the window")
+    parser.add_argument("--start", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--repaired", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         import tkinter as tk
 
         if args.check_install:
             import flask
+            import tomlkit
             import yaml
+            tk.Tcl()
             demo_config(ROOT)
             print(f"Launcher dependencies available (Tk {tk.TkVersion:g}); Demo configuration loads.")
             return 0
         with updates.exclusive(ROOT / "var" / "launcher.lock"):
             root = tk.Tk()
-            Launcher(root)
+            launcher = Launcher(root)
+            if args.start:
+                root.after_idle(launcher.start)
+            if args.repaired:
+                launcher.run_status.set("Installation repaired. Select Start station when ready.")
             root.mainloop()
+        if launcher.restart:
+            # Reload all application modules from the prepared checkout after releasing the launcher lock.
+            command = [sys.executable, "-m", "netcontrol.desktop", launcher.restart]
+            if sys.platform == "win32":
+                subprocess.Popen(command, cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            else:
+                os.execv(sys.executable, command)
     except (ImportError, OSError, ValueError, RuntimeError, config.ConfigError) as exc:
         print(f"Cannot open the workstation launcher: {exc}", file=sys.stderr)
         return 1
