@@ -74,6 +74,37 @@ def test_browser_tab_icon_is_public(client):
     assert response.data.startswith(b"\x00\x00\x01\x00")
 
 
+def test_activity_is_private_and_records_failures_without_credentials(app, station):
+    def fail():
+        raise RuntimeError("exception-private-detail")
+
+    app.add_url_rule("/test-error", view_func=fail)
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    admin, guest = app.test_client(), app.test_client()
+    sign_in(admin, "admin", ADMIN_PASSWORD)
+    code = issue_competitor_code(admin, "Bravo")
+    assert guest.post("/competitor/login", data={"team": "Bravo", "code": "wrong-private-code"}).status_code == 401
+    assert guest.get("/admin/activity").status_code == 302
+    assert guest.get("/test-error").status_code == 500
+    assert admin.get("/admin/activity?category=error").status_code == 200
+    activity = admin.get("/admin/activity").data.decode()
+    assert "Bravo" in activity and "HTTP 401" in activity and "RuntimeError" in activity
+    assert not any(secret in activity for secret in (code, ADMIN_PASSWORD, "wrong-private-code", "exception-private-detail"))
+    assert "HTTP 500" not in admin.get("/admin/activity?category=sign-in").data.decode()
+
+
+def test_activity_retention_and_paging(tmp_path, monkeypatch):
+    from netcontrol import audit
+
+    monkeypatch.setattr(audit, "EVENT_LIMIT", 3)
+    journal = audit.Journal(tmp_path)
+    for entry in range(6):
+        journal.record("station", "test entry", subject=str(entry))
+    recent = journal.recent()
+    assert [event["subject"] for event in recent] == ["5", "4", "3"]
+    assert [event["subject"] for event in journal.recent(before=recent[0]["id"])] == ["4", "3"]
+
+
 def test_loopback_listener_restricts_hostnames(client):
     assert client.get("/healthz", base_url="http://127.0.0.1:8000").status_code == 200
     assert client.get("/healthz", base_url="http://unexpected.example").status_code == 400

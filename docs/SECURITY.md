@@ -109,6 +109,10 @@ If competitors will have access to the machine:
 
 ## Incident recovery
 
+Open **Administration → Activity log** to review sign-in outcomes, rejected team selections, web action status, and launcher and station errors. A failed sign-in records the attempted role or known team and the source address. It cannot establish who was using that address. The activity log omits passwords, access codes, answers, cookies, and raw URLs. Routine successful background polls are skipped.
+
+The workstation keeps the newest 20,000 events in `var/audit.sqlite3`. For a standalone server the file is in its configured data directory. Back it up with the station's data if you need longer retention. The log survives a restart and records unexpected station exits when the launcher can observe them. A sudden loss of power or disk access can prevent the final event from being written. Protect backups and use Windows account permissions to restrict file access.
+
 Before a scored event, stop the station and back up its local configuration and data directory to storage controlled by event staff. The default Windows installation keeps these under `%LOCALAPPDATA%\NetControlATC\workstation` with `config` and `var` subdirectories. The backup contains credentials and station records, so restrict access to it. Make a separate copy after the event before starting another one.
 
 If staff access is compromised, stop the station from the Windows launcher. Restarting clears all browser sign-ins. Replace any exposed staff password before restarting. For a compromised crew account, use **Competitor accounts** to replace its access code. This ends the old team sessions and retains scores. Account changes, rehearsal resets, and the full event export require the Administrator password again.

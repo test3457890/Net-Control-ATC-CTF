@@ -158,6 +158,18 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
         assert launcher.stop_button.instate(["disabled"])
         assert launcher.start_button.winfo_viewable()
 
+        scale = launcher.layout_scale
+        for width, stacked in ((500, True), (1100, False)):
+            window.geometry(f"{round(width * scale)}x{round(540 * scale)}")
+            window.update()
+            station = launcher.station_card
+            github = launcher.update_card
+            if stacked:
+                assert github.winfo_y() >= station.winfo_y() + station.winfo_height()
+            else:
+                assert github.winfo_x() >= station.winfo_x() + station.winfo_width()
+            assert github.winfo_rootx() + github.winfo_width() <= window.winfo_rootx() + window.winfo_width()
+
         launcher.check_button.invoke()
         wait_for(lambda: launcher.update_button.instate(["!disabled"]))
         assert launcher.status.get() == "Update available: " + latest[:7]
