@@ -14,7 +14,7 @@
   </div>
   <p class="caption">{{ mode.banner }}</p>
 
-  {% if missing %}
+  {% if selected_role in missing %}
     <p class="caption">
       No password is set for: {{ missing | join(', ') }}.
       Run <code>netcontrol passwd &lt;role&gt;</code> and put the hash in the
@@ -28,8 +28,8 @@
     <input type="hidden" name="next" value="{{ next_path }}">
     <label class="engraved" for="role">Role</label>
     <select id="role" name="role">
-      <option value="operator">Operator, runs the net</option>
-      <option value="admin">Administrator, manages the station</option>
+      <option value="operator"{{ ' selected' if selected_role == 'operator' }}>Operator, runs the net</option>
+      <option value="admin"{{ ' selected' if selected_role == 'admin' }}>Administrator, manages the station</option>
     </select>
     <label class="engraved" for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>

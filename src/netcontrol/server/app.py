@@ -89,6 +89,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     app = Flask(__name__)
     scenario = scoreboard.scenario
 
+    @app.get("/favicon.ico")
+    def favicon():
+        return app.send_static_file("favicon.ico")
+
     # The session cookie is what carries the admin role, so a predictable key is
     # a full authentication bypass: anyone who knows it can mint an admin
     # session without a password. There is no default. The key comes from the
@@ -156,16 +160,24 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     console_only = requires(authmod.OPERATOR)
     admin_only = requires(authmod.ADMIN)
 
-    @app.get("/login")
-    def login():
+    def render_login(next_path, role=None, error=""):
+        missing = auth.missing()
+        if role not in authmod.ROLES:
+            admin_only_configured = authmod.OPERATOR in missing and authmod.ADMIN not in missing
+            role = authmod.ADMIN if next_path == url_for("admin_portal") or admin_only_configured else authmod.OPERATOR
         return render_template(
             "login.html",
             event=cfg.server.event_name,
             mode=cfg.mode_spec,
-            missing=auth.missing(),
-            error="",
-            next_path=request.args.get("next", "/console"),
+            missing=missing,
+            selected_role=role,
+            error=error,
+            next_path=next_path,
         )
+
+    @app.get("/login")
+    def login():
+        return render_login(request.args.get("next", "/console"))
 
     @app.post("/login")
     def do_login():
@@ -176,17 +188,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
         if not result.ok:
             store.log("auth_failed", f"{role} from {request.remote_addr}")
-            return (
-                render_template(
-                    "login.html",
-                    event=cfg.server.event_name,
-                    mode=cfg.mode_spec,
-                    missing=auth.missing(),
-                    error=result.reason,
-                    next_path=next_path,
-                ),
-                401,
-            )
+            return render_login(next_path, role=role, error=result.reason), 401
 
         session.clear()
         session[ROLE_KEY] = result.role
