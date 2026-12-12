@@ -120,16 +120,13 @@ def test_managed_demo_restart_preserves_local_records(demo_checkout):
                     reason="Requires a native or virtual desktop display")
 def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
     import tkinter as tk
-    from tkinter import simpledialog
+    from tkinter import messagebox, simpledialog
 
-    checkout, cfg, password = demo_checkout
-    cfg.write_text(
-        "\n".join(line for line in cfg.read_text(encoding="utf-8").splitlines()
-                  if not line.startswith("admin_password_hash")) + "\n",
-        encoding="utf-8",
-    )
-    responses = iter([password, password])
+    checkout, _, password = demo_checkout
+    responses = iter(["incorrect-maintenance-password", password])
     monkeypatch.setattr(simpledialog, "askstring", lambda *args, **kwargs: next(responses))
+    warnings = []
+    monkeypatch.setattr(messagebox, "showerror", lambda *args, **kwargs: warnings.append(args[0]))
     current = "a" * 40
     latest = "b" * 40
     revisions = iter([updates.Revision(current, current), updates.Revision(current, latest)])
@@ -152,7 +149,14 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
 
     try:
         launcher = Launcher(window)
-        wait_for(lambda: not launcher.checking and window.winfo_viewable())
+        wait_for(window.winfo_viewable)
+        assert not launcher.update_card.winfo_viewable()
+        assert launcher.check_button.instate(["disabled"])
+        launcher.maintenance_button.invoke()
+        assert warnings == ["Administrator maintenance"]
+        assert not launcher.update_card.winfo_viewable()
+        launcher.maintenance_button.invoke()
+        wait_for(lambda: not launcher.checking and launcher.update_card.winfo_viewable())
         assert launcher.status.get() == "Up to date: " + current[:7]
         assert launcher.update_button.instate(["disabled"])
         assert launcher.stop_button.instate(["disabled"])
@@ -179,6 +183,7 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
 
         launcher.start_button.invoke()
         wait_for(lambda: len(opened_urls) == 1)
+        assert not launcher.update_card.winfo_viewable()
         assert opened_urls == [launcher.station.sign_in_url]
         assert launcher.run_status.get() == "Demo station running."
         assert request(launcher.station, "GET", "/admin")[0] == 302
@@ -268,6 +273,7 @@ def test_manual_and_periodic_checks_leave_station_controls_available(monkeypatch
     launcher = Launcher.__new__(Launcher)
     launcher.busy = False
     launcher.checking = False
+    launcher.maintenance_open = False
     launcher.messages = desktop.queue.Queue()
     launcher.status = type("Status", (), {"set": lambda self, value: None})()
     launcher.window = type(
@@ -283,6 +289,9 @@ def test_manual_and_periodic_checks_leave_station_controls_available(monkeypatch
 
     monkeypatch.setattr(desktop.threading, "Thread", DeferredThread)
     monkeypatch.setattr(updates, "check", lambda root: revision)
+    launcher.check()
+    assert not workers
+    launcher.maintenance_open = True
     launcher.check()
     launcher.periodic()
     assert launcher.checking and not launcher.busy

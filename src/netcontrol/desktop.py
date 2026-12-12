@@ -161,6 +161,9 @@ class Launcher:
         self.messages = queue.Queue()
         self.busy = False
         self.checking = False
+        self.maintenance_open = False
+        self.maintenance_deadline = 0.0
+        self.maintenance_auth = auth.Authenticator()
         self.restart = None
         self.start_deadline = None
         window.title("Net Control | Workstation launcher")
@@ -215,14 +218,20 @@ class Launcher:
         self.start_button = ttk.Button(self.station_card, text="Start station / open sign-in",
                                        style="Primary.TButton", command=self.start)
         self.stop_button = ttk.Button(self.station_card, text="Stop station", command=self.stop)
+        self.maintenance_button = ttk.Button(
+            self.station_card, text="Administrator maintenance", command=self.toggle_maintenance,
+        )
         for button in (self.check_button, self.update_button, self.repair_button, self.start_button, self.stop_button):
             button.pack(fill="x", pady=3)
+        self.maintenance_button.pack(fill="x", pady=(12, 3))
         self.layout(round(800 * scale))
+        if updates.recovery_marker(ROOT).exists():
+            self.run_status.set("Installation needs Administrator maintenance.")
+        self.refresh_buttons()
         window.bind("<Configure>", self.resize, add="+")
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.after(POLL_MS, self.poll)
         window.after(CHECK_MS, self.periodic)
-        self.check()
 
     def resize(self, event):
         if event.widget is self.window:
@@ -230,18 +239,22 @@ class Launcher:
 
     def layout(self, width):
         scale = self.layout_scale
-        wide = width >= round(690 * scale)
-        if getattr(self, "wide_layout", None) != wide:
-            self.wide_layout = wide
+        wide = self.maintenance_open and width >= round(690 * scale)
+        arrangement = (wide, self.maintenance_open)
+        if getattr(self, "layout_arrangement", None) != arrangement:
+            self.layout_arrangement = arrangement
             self.window.after(50, self.fit_height)
-        panel_width = min(width - round(90 * scale), round(880 * scale))
+        panel_width = min(width - round(90 * scale), round((880 if self.maintenance_open else 520) * scale))
         self.title_label.configure(wraplength=max(round(145 * scale), panel_width - self.logo.width() - 24))
         left = (panel_width - round(12 * scale)) // 2 if wide else panel_width
         self.cards.columnconfigure(0, minsize=left)
         self.cards.columnconfigure(1, minsize=panel_width - left if wide else 0)
         self.station_card.grid(row=0, column=0, sticky="nsew", padx=(0, 12 if wide else 0))
-        self.update_card.grid(row=0 if wide else 1, column=1 if wide else 0,
-                              sticky="nsew", pady=(0 if wide else 12, 0))
+        if self.maintenance_open:
+            self.update_card.grid(row=0 if wide else 1, column=1 if wide else 0,
+                                  sticky="nsew", pady=(0 if wide else 12, 0))
+        else:
+            self.update_card.grid_remove()
         for label in (self.update_status_label, self.station_status_label):
             label.configure(wraplength=left - round(40 * scale))
 
@@ -255,15 +268,84 @@ class Launcher:
 
     def refresh_buttons(self):
         pending = updates.recovery_marker(ROOT).exists()
-        self.check_button.configure(state="disabled" if self.busy or self.checking else "normal")
+        self.check_button.configure(
+            state="disabled" if self.busy or self.checking or not self.maintenance_open else "normal",
+        )
+        self.maintenance_button.configure(state="disabled" if self.busy else "normal")
         actions = (
-            (self.update_button, bool(self.revision and self.revision.available and not pending)),
-            (self.repair_button, pending),
+            (self.update_button, bool(self.maintenance_open and self.revision and self.revision.available and not pending)),
+            (self.repair_button, self.maintenance_open and pending),
             (self.start_button, not pending and self.start_deadline is None),
             (self.stop_button, self.station.running),
         )
         for button, enabled in actions:
             button.configure(state="normal" if enabled and not self.busy else "disabled")
+
+    def lock_maintenance(self):
+        if self.maintenance_open:
+            self.maintenance_open = False
+            self.revision = None
+            self.maintenance_button.configure(text="Administrator maintenance")
+            self.layout(self.window.winfo_width())
+            self.refresh_buttons()
+
+    def create_initial_password(self):
+        from tkinter import simpledialog
+
+        password = simpledialog.askstring(
+            "First-run setup", "Create a local administrator password (8–256 characters).",
+            show="*", parent=self.window,
+        )
+        if password is None:
+            return None
+        if not 8 <= len(password) <= 256:
+            raise ValueError("Use 8–256 characters for the administrator password.")
+        confirmation = simpledialog.askstring(
+            "Confirm password", "Enter your administrator password again.",
+            show="*", parent=self.window,
+        )
+        if confirmation is None:
+            return None
+        if confirmation != password:
+            raise ValueError("The passwords did not match.")
+        set_demo_password(ROOT, password)
+        return password
+
+    def toggle_maintenance(self):
+        from tkinter import messagebox, simpledialog
+
+        if self.busy:
+            return
+        if self.maintenance_open:
+            self.lock_maintenance()
+            return
+        try:
+            cfg = demo_config(ROOT)
+            if cfg.admin.admin_password_hash:
+                password = simpledialog.askstring(
+                    "Administrator maintenance", "Enter the local Administrator password.",
+                    show="*", parent=self.window,
+                )
+            else:
+                password = self.create_initial_password()
+                if password is not None:
+                    cfg = demo_config(ROOT)
+        except (OSError, ValueError, RuntimeError, config.ConfigError) as exc:
+            messagebox.showerror("Administrator maintenance", str(exc), parent=self.window)
+            return
+        if password is None:
+            return
+        self.maintenance_auth.admin_hash = cfg.admin.admin_password_hash
+        result = self.maintenance_auth.confirm_admin(password[:256], "local launcher")
+        self.activity.record("launcher", "maintenance authentication", outcome="allowed" if result.ok else "denied")
+        if not result.ok:
+            messagebox.showerror("Administrator maintenance", result.reason, parent=self.window)
+            return
+        self.maintenance_open = True
+        self.maintenance_deadline = time.monotonic() + CHECK_MS / 1000
+        self.maintenance_button.configure(text="Lock maintenance")
+        self.layout(self.window.winfo_width())
+        self.check()
 
     def worker(self, task):
         if self.busy:
@@ -281,7 +363,7 @@ class Launcher:
         threading.Thread(target=run, daemon=True).start()
 
     def check(self):
-        if self.busy or self.checking:
+        if not self.maintenance_open or self.busy or self.checking:
             return
         self.checking = True
         self.revision = None
@@ -303,7 +385,7 @@ class Launcher:
     def install(self):
         from tkinter import messagebox
         revision = self.revision
-        if self.busy or not revision or not revision.available or updates.recovery_marker(ROOT).exists():
+        if not self.maintenance_open or self.busy or not revision or not revision.available or updates.recovery_marker(ROOT).exists():
             return
         if not messagebox.askokcancel("Install update", "End the training session, install the checked revision, and start a fresh Demo station?"):
             return
@@ -312,7 +394,7 @@ class Launcher:
         self.worker(lambda: self.prepare(revision))
 
     def repair(self):
-        if not self.busy and updates.recovery_marker(ROOT).exists():
+        if self.maintenance_open and not self.busy and updates.recovery_marker(ROOT).exists():
             self.activity.record("launcher", "repair requested")
             self.status.set("Repairing dependencies and validating Demo configuration…")
             self.worker(self.prepare)
@@ -328,32 +410,17 @@ class Launcher:
         return ("installed" if revision else "repaired", None)
 
     def start(self):
-        from tkinter import messagebox, simpledialog
+        from tkinter import messagebox
         if self.busy:
             return
+        self.lock_maintenance()
         if self.station.running:
             if self.station.ready():
                 webbrowser.open(self.station.sign_in_url)
             return
         try:
-            if not demo_config(ROOT).admin.admin_password_hash:
-                password = simpledialog.askstring(
-                    "First-run setup", "Create a local administrator password (at least 8 characters).",
-                    show="*", parent=self.window,
-                )
-                if password is None:
-                    return
-                if len(password) < 8:
-                    raise ValueError("Use at least 8 characters for the administrator password.")
-                confirmation = simpledialog.askstring(
-                    "Confirm password", "Enter your administrator password again.",
-                    show="*", parent=self.window,
-                )
-                if confirmation is None:
-                    return
-                if confirmation != password:
-                    raise ValueError("The passwords did not match.")
-                set_demo_password(ROOT, password)
+            if not demo_config(ROOT).admin.admin_password_hash and self.create_initial_password() is None:
+                return
             self.station.start()
             self.start_deadline = time.monotonic() + 30
             self.run_status.set("Starting Demo station…")
@@ -377,6 +444,8 @@ class Launcher:
             self.worker(task)
 
     def poll(self):
+        if self.maintenance_open and not self.busy and time.monotonic() >= self.maintenance_deadline:
+            self.lock_maintenance()
         try:
             kind, result = self.messages.get_nowait()
         except queue.Empty:
