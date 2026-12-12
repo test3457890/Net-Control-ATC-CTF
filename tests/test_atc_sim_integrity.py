@@ -619,10 +619,28 @@ def test_a_manifest_signed_with_another_key_is_rejected(tmp_path, monkeypatch):
 def test_the_key_is_written_owner_only(tmp_path, monkeypatch):
     import os
     import stat as stat_mod
+    import subprocess
 
     path = tmp_path / "k"
     monkeypatch.setenv("NETCONTROL_INTEGRITY_KEY", str(path))
     integrity.create_key()
+    if os.name == "nt":
+        powershell = os.path.join(
+            os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe",
+        )
+        check = """
+            $ErrorActionPreference = 'Stop'
+            $acl = [IO.File]::GetAccessControl($env:NETCONTROL_INTEGRITY_KEY)
+            $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+            $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+            if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or
+                $rules[0].IdentityReference -ne $sid -or $rules[0].AccessControlType -ne 'Allow') {
+                throw 'The key ACL must grant access only to the current Windows account.'
+            }
+        """
+        subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", check],
+                       check=True, timeout=20)
+        return
     mode = stat_mod.S_IMODE(os.stat(path).st_mode)
     assert mode == 0o600, oct(mode)
 

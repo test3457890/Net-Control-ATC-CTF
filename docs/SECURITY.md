@@ -86,10 +86,15 @@ were.
 If competitors will have access to the machine:
 
 1. **Run the station on a machine competitors cannot log into.** Everything they
-   need is the web form, which is a different port and needs no account.
+   need is the crew web form, which needs no account.
 2. **Use a certified radio.** Then the band limits hold in hardware.
-3. **Keep the admin portal on loopback.** `admin.bind_host` defaults to
-   `127.0.0.1`. Change it only if you understand what that exposes.
+3. **Keep Administration local.** The server accepts Administrator sign-ins
+   and Administrator-only requests from loopback clients by default. A
+   workstation with a loopback listener also accepts only local hostnames
+   and addresses in the Host header. If a reverse proxy accepts connections
+   and forwards them from loopback, restrict Administration at the proxy.
+   An existing `admin.bind_host` setting still loads. For a deployment with
+   separately managed remote access, the explicit opt-in is `admin.allow_remote`.
 4. **Set both passwords.** With none set, the portal refuses everyone rather than
    admitting anyone, but that also means nobody can run the event.
 5. **Record the integrity hashes** when you finish configuring, and compare them

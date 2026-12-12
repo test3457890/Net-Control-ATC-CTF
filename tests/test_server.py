@@ -73,6 +73,18 @@ def test_browser_tab_icon_is_public(client):
     assert response.data.startswith(b"\x00\x00\x01\x00")
 
 
+def test_loopback_listener_restricts_hostnames(client):
+    assert client.get("/healthz", base_url="http://127.0.0.1:8000").status_code == 200
+    assert client.get("/healthz", base_url="http://unexpected.example").status_code == 400
+
+
+def test_sign_in_rejects_cross_origin_form_submissions(client):
+    login = {"role": "admin", "password": ADMIN_PASSWORD, "next": "/admin"}
+    response = client.post("/login", data=login, headers={"Origin": "https://unrelated.example"})
+    assert response.status_code == 403
+    assert client.get("/admin").status_code == 302
+
+
 def test_the_form_lists_only_unlocked_tasks(client):
     body = client.get("/?team=Team+One").data.decode()
     assert "Alpha Task" in body
@@ -407,6 +419,26 @@ def test_a_channel_change_is_logged(admin, station):
 def test_failed_sign_ins_are_logged(client, station):
     sign_in(client, "admin", "guess")
     assert any(e["event"] == "auth_failed" for e in station.store.log_entries())
+
+
+def test_network_crew_can_use_the_workstation_without_remote_administration(client, station):
+    station.cfg.server.host = "0.0.0.0"
+    remote = {"REMOTE_ADDR": "192.0.2.10"}
+    login = {"role": "admin", "password": ADMIN_PASSWORD, "next": "/admin"}
+    assert client.get("/", environ_overrides=remote).status_code == 200
+    assert client.post("/login", data=login, environ_overrides=remote).status_code == 403
+    assert client.post("/login", data=login).status_code == 302
+    assert client.get("/admin", environ_overrides=remote).status_code == 403
+    assert client.get("/api/admin/state", environ_overrides=remote).status_code == 403
+    assert client.get("/admin").status_code == 200
+
+
+def test_remote_administration_requires_explicit_configuration(client, station):
+    station.cfg.admin.allow_remote = True
+    remote = {"REMOTE_ADDR": "192.0.2.10"}
+    login = {"role": "admin", "password": ADMIN_PASSWORD, "next": "/admin"}
+    assert client.post("/login", data=login, environ_overrides=remote).status_code == 302
+    assert client.get("/admin", environ_overrides=remote).status_code == 200
 
 
 def test_sign_in_suggests_the_destination_role_and_retains_the_submitted_role(client):

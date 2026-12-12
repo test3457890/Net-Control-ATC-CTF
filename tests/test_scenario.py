@@ -1,5 +1,6 @@
 """Acceptance tests for the automatic exercise, including run isolation."""
 
+from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 from importlib.util import find_spec
 import unittest
@@ -71,14 +72,14 @@ class ScenarioTest(unittest.TestCase):
 
     def test_scores_pause_stop_and_reset_are_isolated(self):
         clock = Clock()
-        with TemporaryDirectory() as directory:
+        with TemporaryDirectory() as directory, ExitStack() as cleanup:
             cfg = config.from_dict({
                 "exercise": "atc", "data_dir": directory,
                 "audio": {"output_backend": "null"},
                 "speech": {"tts_backend": "tone"},
             })
             station = build_station(cfg, realtime=False, clock=clock)
-            self.addCleanup(station.close)
+            cleanup.callback(station.close)
             board = station.scoreboard
             run = board.scenario
             start = PACKS["atc"][0].challenge
