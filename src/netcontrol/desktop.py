@@ -16,7 +16,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import auth, config, updates
+from . import audit, auth, config, updates
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = Path("config/station.toml")
@@ -148,6 +148,15 @@ class Launcher:
 
         self.window = window
         self.station = StationProcess(ROOT)
+        self.activity = audit.Journal(ROOT / "var")
+        default_report = window.report_callback_exception
+
+        def record_callback_error(kind, value, traceback):
+            self.activity.record("error", "launcher callback", outcome=kind.__name__)
+            default_report(kind, value, traceback)
+
+        window.report_callback_exception = record_callback_error
+        self.activity.record("launcher", "opened")
         self.revision = None
         self.messages = queue.Queue()
         self.busy = False
@@ -155,41 +164,81 @@ class Launcher:
         self.restart = None
         self.start_deadline = None
         window.title("Net Control | Workstation launcher")
-        window.geometry("680x550")
-        window.minsize(620, 520)
+        scale = max(1.0, window.winfo_fpixels("1i") / 96)
+        self.layout_scale = scale
+        window.geometry(f"{round(800 * scale)}x{round(540 * scale)}")
+        window.minsize(round(420 * scale), round(475 * scale))
         window.configure(bg="#10161c")
         style = ttk.Style(window)
         style.theme_use("clam")
         style.configure("TFrame", background="#10161c")
         style.configure("TLabel", background="#10161c", foreground="#dce6ec", font=("Segoe UI", 11))
-        style.configure("TButton", font=("Segoe UI", 10), padding=9)
-        frame = ttk.Frame(window, padding=24)
-        frame.pack(fill="both", expand=True)
+        style.configure("Card.TFrame", background="#192630")
+        style.configure("Card.TLabel", background="#192630", foreground="#dce6ec", font=("Segoe UI", 11))
+        style.configure("TButton", font=("Segoe UI", 10), padding=8, background="#273945", foreground="#e2ecf1")
+        style.map("TButton", background=[("active", "#365264")], foreground=[("disabled", "#9aaeb9")])
+        style.configure("Primary.TButton", background="#226078", foreground="#ffffff")
+        window.columnconfigure(0, weight=1)
+        window.rowconfigure(0, weight=1)
+        self.content = ttk.Frame(window, padding=18)
+        self.content.grid()
+        self.content.columnconfigure(0, weight=1)
         assets = Path(__file__).resolve().parent / "server" / "static"
         original = tk.PhotoImage(file=assets / "flight-sim-cyber-team.png")
-        self.logo = original.subsample(13)
+        self.logo = original.subsample(max(1, round(17 / scale)))
         window.iconphoto(True, self.logo)
         if sys.platform == "win32":
-            window.iconbitmap(str(assets / "favicon.ico"))
-        ttk.Label(frame, text="  NET CONTROL / ATC CTF", image=self.logo, compound="left",
-                  font=("Segoe UI", 19)).pack(anchor="w")
+            window.iconbitmap(str(assets / "netcontrol-app.ico"))
+        header = ttk.Frame(self.content)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 15))
+        ttk.Label(header, image=self.logo).pack(side="left", padx=(0, 12))
+        ttk.Label(header, text="Net Control ATC CTF", font=("Segoe UI", 19, "bold")).pack(side="left")
+        self.cards = ttk.Frame(self.content)
+        self.cards.grid(row=1, column=0, sticky="ew")
+        self.station_card = ttk.Frame(self.cards, style="Card.TFrame", padding=14)
+        self.update_card = ttk.Frame(self.cards, style="Card.TFrame", padding=14)
+        ttk.Label(self.station_card, text="Station", style="Card.TLabel",
+                  font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(self.update_card, text="GitHub updates", style="Card.TLabel",
+                  font=("Segoe UI", 13, "bold")).pack(anchor="w")
         self.status = tk.StringVar(value="Checking GitHub main for updates…")
-        ttk.Label(frame, textvariable=self.status, wraplength=550).pack(anchor="w", pady=10)
+        self.update_status_label = ttk.Label(self.update_card, textvariable=self.status, style="Card.TLabel")
+        self.update_status_label.pack(anchor="w", pady=(4, 10))
         self.run_status = tk.StringVar(value="Station stopped")
-        ttk.Label(frame, textvariable=self.run_status, foreground="#ffc964", wraplength=550).pack(anchor="w", pady=10)
-        self.check_button = ttk.Button(frame, text="Check for updates", command=self.check)
-        self.update_button = ttk.Button(frame, text="Install update and run", command=self.install)
-        self.repair_button = ttk.Button(frame, text="Repair installation", command=self.repair)
-        self.start_button = ttk.Button(frame, text="Start station / open sign-in", command=self.start)
-        self.stop_button = ttk.Button(frame, text="Stop station", command=self.stop)
+        self.station_status_label = ttk.Label(self.station_card, textvariable=self.run_status,
+                                              style="Card.TLabel", foreground="#ffc964")
+        self.station_status_label.pack(anchor="w", pady=(4, 10))
+        self.check_button = ttk.Button(self.update_card, text="Check for updates", command=self.check)
+        self.update_button = ttk.Button(self.update_card, text="Install update and run", command=self.install)
+        self.repair_button = ttk.Button(self.update_card, text="Repair installation", command=self.repair)
+        self.start_button = ttk.Button(self.station_card, text="Start station / open sign-in",
+                                       style="Primary.TButton", command=self.start)
+        self.stop_button = ttk.Button(self.station_card, text="Stop station", command=self.stop)
         for button in (self.check_button, self.update_button, self.repair_button, self.start_button, self.stop_button):
-            button.pack(anchor="w", pady=3)
-        ttk.Label(frame, text="Create your local administrator password when you first start the Demo station.",
-                  wraplength=550).pack(anchor="w", pady=12)
+            button.pack(fill="x", pady=3)
+        self.layout(round(800 * scale))
+        window.bind("<Configure>", self.resize, add="+")
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.after(POLL_MS, self.poll)
         window.after(CHECK_MS, self.periodic)
         self.check()
+
+    def resize(self, event):
+        if event.widget is self.window:
+            self.layout(event.width)
+
+    def layout(self, width):
+        scale = self.layout_scale
+        wide = width >= round(690 * scale)
+        panel_width = min(width - round(90 * scale), round(880 * scale))
+        left = (panel_width - round(12 * scale)) // 2 if wide else panel_width
+        self.cards.columnconfigure(0, minsize=left)
+        self.cards.columnconfigure(1, minsize=panel_width - left if wide else 0)
+        self.station_card.grid(row=0, column=0, sticky="nsew", padx=(0, 12 if wide else 0))
+        self.update_card.grid(row=0 if wide else 1, column=1 if wide else 0,
+                              sticky="nsew", pady=(0 if wide else 12, 0))
+        for label in (self.update_status_label, self.station_status_label):
+            label.configure(wraplength=left - round(40 * scale))
 
     def refresh_buttons(self):
         pending = updates.recovery_marker(ROOT).exists()
@@ -213,6 +262,7 @@ class Launcher:
             try:
                 self.messages.put(("ok", task()))
             except Exception as exc:
+                self.activity.record("error", "launcher operation", outcome=type(exc).__name__)
                 self.messages.put(("error", str(exc)))
 
         threading.Thread(target=run, daemon=True).start()
@@ -245,10 +295,12 @@ class Launcher:
         if not messagebox.askokcancel("Install update", "End the training session, install the checked revision, and start a fresh Demo station?"):
             return
         self.status.set("Installing the checked update…")
+        self.activity.record("launcher", "update requested", subject=revision.latest)
         self.worker(lambda: self.prepare(revision))
 
     def repair(self):
         if not self.busy and updates.recovery_marker(ROOT).exists():
+            self.activity.record("launcher", "repair requested")
             self.status.set("Repairing dependencies and validating Demo configuration…")
             self.worker(self.prepare)
 
@@ -258,6 +310,8 @@ class Launcher:
         if self.station.port_open(cfg):
             raise updates.UpdateError("A separately started process is using the configured port. Stop it first.")
         updates.prepare(ROOT, sys.executable, revision)
+        self.activity.record("launcher", "update installed" if revision else "installation repaired",
+                             subject=revision.latest if revision else "")
         return ("installed" if revision else "repaired", None)
 
     def start(self):
@@ -292,6 +346,7 @@ class Launcher:
             self.run_status.set("Starting Demo station…")
             self.refresh_buttons()
         except (OSError, ValueError, RuntimeError, config.ConfigError) as exc:
+            self.activity.record("error", "launcher could not start station", outcome=type(exc).__name__)
             self.run_status.set("Station stopped.")
             messagebox.showerror("Cannot start station", str(exc))
 
@@ -321,6 +376,7 @@ class Launcher:
                     self.status.set(("Update available: " if result.available else "Up to date: ") + result.latest[:7])
                 else:
                     self.status.set(result)
+                    self.activity.record("error", "GitHub update check failed")
             elif kind == "error":
                 self.busy = False
                 self.revision = None
@@ -347,14 +403,18 @@ class Launcher:
                     self.run_status.set("Station stopped.")
         if not self.busy and self.station.child is not None:
             if not self.station.running:
+                self.activity.record("error", "station exited unexpectedly",
+                                     outcome=f"exit {self.station.child.poll()}")
                 self.start_deadline = None
                 self.station.stop()
                 self.run_status.set("Station exited. See var/launcher.log for details.")
             elif self.start_deadline and self.station.ready():
+                self.activity.record("station", "ready")
                 self.start_deadline = None
                 self.run_status.set("Demo station running.")
                 webbrowser.open(self.station.sign_in_url)
             elif self.start_deadline and time.monotonic() > self.start_deadline:
+                self.activity.record("error", "station readiness timed out")
                 self.start_deadline = None
                 self.status.set("Startup could not be verified. See var/launcher.log.")
                 self.stop()
@@ -390,6 +450,7 @@ def main(argv=None):
             if args.repaired:
                 launcher.run_status.set("Installation repaired. Select Start station when ready.")
             root.mainloop()
+            launcher.activity.record("launcher", "closed", outcome="restart requested" if launcher.restart else "closed")
         if launcher.restart:
             # Reload all application modules from the prepared checkout after releasing the launcher lock.
             command = [sys.executable, "-m", "netcontrol.desktop", launcher.restart]
@@ -397,7 +458,8 @@ def main(argv=None):
                 subprocess.Popen(command, cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
             else:
                 os.execv(sys.executable, command)
-    except (ImportError, OSError, ValueError, RuntimeError, config.ConfigError) as exc:
+    except Exception as exc:
+        audit.Journal(ROOT / "var").record("error", "launcher startup failed", outcome=type(exc).__name__)
         print(f"Cannot open the workstation launcher: {exc}", file=sys.stderr)
         return 1
     return 0

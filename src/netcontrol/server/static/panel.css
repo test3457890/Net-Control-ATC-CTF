@@ -44,6 +44,7 @@ input, select { padding:10px; color:#e1edf2; background:#101a22; border:1px soli
 .plans td, .board td { background:#223542; border-top:1px solid #6b818e; border-bottom:1px solid #4d6574; padding:12px 8px; }
 .plans .btn { font-size:11px; padding:5px; margin:2px; }
 .plans td:nth-child(3) { color:#fff; font-weight:600; }
+.audit-table td { overflow-wrap:anywhere; }
 .blank { max-width:980px; }
 .blank .head { display:block; }
 .box label { display:block; margin:12px 0 5px; }

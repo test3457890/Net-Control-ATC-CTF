@@ -156,6 +156,11 @@ def capture():
             page.get_by_label('Administrator password to reset').fill(secret)
             page.locator('[data-scenario-action="reset"]').click()
             expect(page.locator('#scenario-state')).to_contain_text('ready')
+            page.get_by_role('link', name='Activity log').click()
+            page.get_by_label('Category').select_option('sign-in')
+            page.get_by_role('button', name='Filter').click()
+            expect(page.get_by_role('row').filter(has_text='Demo Crew')).to_contain_text('HTTP 302')
+            assert not page.get_by_text(access_code, exact=False).count()
             browser.close()
         print('Captured four Demo screenshots; desktop, mobile, channel handler and browser error checks passed.')
     finally:

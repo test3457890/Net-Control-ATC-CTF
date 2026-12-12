@@ -13,6 +13,7 @@ import hmac
 import ipaddress
 import os
 import secrets
+import sqlite3
 import stat
 from datetime import timedelta
 from pathlib import Path
@@ -21,6 +22,7 @@ from flask import (
     Flask,
     Response,
     g,
+    got_request_exception,
     jsonify,
     redirect,
     render_template,
@@ -30,7 +32,7 @@ from flask import (
 )
 
 from .. import auth as authmod
-from .. import bands, modes
+from .. import audit, bands, modes
 from .. import flightplan as fp
 from ..ctf import scoring
 from ..net import messages as msg
@@ -96,13 +98,15 @@ def clean(value, limit: int) -> str:
 
 
 def create_app(cfg, controller, scoreboard, store, authenticator=None,
-               plans=None, atc=None, simulator=None, station=None, desktop_instance=None) -> Flask:
+               plans=None, atc=None, simulator=None, station=None, desktop_instance=None,
+               activity=None) -> Flask:
     app = Flask(__name__)
     scenario = scoreboard.scenario
+    journal = activity if activity is not None else audit.Journal(cfg.data_path)
 
     @app.get("/favicon.ico")
     def favicon():
-        return app.send_static_file("favicon.ico")
+        return app.send_static_file("netcontrol-app.ico")
 
     # The session cookie is what carries the admin role, so a predictable key is
     # a full authentication bypass: anyone who knows it can mint an admin
@@ -224,9 +228,13 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/competitor/login")
     def sign_in_competitor():
         team = clean(request.form.get("team"), MAX_TEAM)
+        g.audit_sign_in = True
+        g.audit_subject = "unknown team"
         code = str(request.form.get("code", ""))[:256]
         destination = url_for("flightplan_form") if request.form.get("next") == "/flightplan" else url_for("form")
         credentials = store.competitor_credentials(team)
+        if credentials:
+            g.audit_subject = team
         result = crew_auth.authenticate_competitor(code, credentials[0] if credentials else "",
                                                    request.remote_addr or "?")
         if not credentials or not result.ok:
@@ -262,6 +270,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                 if saved:
                     code = new_code
                     store.log("competitor_code_issued", team)
+                    g.audit_action = "competitor account " + action
+                    g.audit_subject = team
                 else:
                     error, status = "That account already exists." if action == "create" else "That account was not found.", 409
         return render_template("competitor_accounts.html", teams=store.competitor_teams(),
@@ -306,6 +316,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/login")
     def do_login():
         role = (request.form.get("role") or authmod.OPERATOR).strip().lower()
+        g.audit_sign_in = True
+        g.audit_subject = role if role in authmod.ROLES else "invalid staff role"
         if role in authmod.ROLES and not staff_client_allowed(role):
             if role == authmod.ADMIN:
                 return refuse_remote_admin()
@@ -353,7 +365,47 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         return wrapper
 
     def crew_name(request_data):
-        return competitor_team() or clean(request_data.get("team"), MAX_TEAM)
+        team = competitor_team()
+        supplied = clean(request_data.get("team"), MAX_TEAM)
+        if team and supplied and supplied != team:
+            g.audit_action = "team selection refused"
+            g.audit_subject = supplied if store.competitor_credentials(supplied) else "unknown team"
+            g.audit_denial = True
+        return team or supplied
+
+    @app.before_request
+    def capture_actor():
+        g.audit_actor = competitor_team() or current_role() or "guest"
+
+    @got_request_exception.connect_via(app)
+    def record_web_exception(sender, exception, **extra):
+        g.audit_exception = True
+        journal.record("error", request.endpoint or "web request", actor=g.get("audit_actor", "guest"),
+                       source=request.remote_addr or "", outcome=type(exception).__name__)
+
+    @app.after_request
+    def record_web_activity(response):
+        status = response.status_code
+        endpoint = request.endpoint or "unknown route"
+        # Routine successful polling and asset requests would crowd out the activity.
+        if g.get("audit_exception") or (status < 400 and not g.get("audit_denial") and request.method in ("GET", "HEAD") and
+                (request.path.startswith("/api/") or endpoint in {"healthz", "static", "favicon"})):
+            return response
+        if g.get("audit_sign_in"):
+            category = "sign-in"
+        elif status in (401, 403, 429) or g.get("audit_denial"):
+            category = "denial"
+        elif status >= 500:
+            category = "error"
+        else:
+            category = "web"
+        if endpoint in {"do_login", "sign_in_competitor"}:
+            category = "sign-in"
+        outcome = "Refused team selection" if g.get("audit_denial") else f"HTTP {status}"
+        journal.record(category, g.get("audit_action", f"{request.method} {endpoint.replace('_', ' ')}"),
+                       actor=g.get("audit_actor", "guest"), subject=g.get("audit_subject", ""),
+                       source=request.remote_addr or "", outcome=outcome)
+        return response
 
     @app.before_request
     def same_origin_only():
@@ -613,6 +665,25 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             scenario_linked_available=bool(scenario and scenario.exercise == "flight-sim"),
         )
 
+    @app.get("/admin/activity")
+    @admin_only
+    def admin_activity():
+        categories = ("sign-in", "denial", "error", "station", "launcher", "web")
+        category = request.args.get("category", "")
+        if category not in categories:
+            category = ""
+        before = request.args.get("before", type=int)
+        if before is not None and not 0 < before < 2**63:
+            before = None
+        try:
+            events = journal.recent(category, before=before)
+        except (OSError, sqlite3.Error):
+            return render_template("activity.html", categories=categories, category=category,
+                                   events=[], older=None, unavailable=True), 503
+        older = events[99]["id"] if len(events) > 100 else None
+        return render_template("activity.html", categories=categories, category=category,
+                               events=events[:100], older=older)
+
     @app.get("/api/scenario")
     def api_scenario():
         return jsonify(scenario.snapshot() if scenario else {"status": "disabled"})
@@ -637,6 +708,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 409
         store.log("scenario_" + action, state["run_id"])
+        g.audit_action = f"exercise {action}"
         return jsonify(state)
 
     @app.get("/api/admin/state")
