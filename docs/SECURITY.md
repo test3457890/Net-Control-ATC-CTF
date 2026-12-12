@@ -83,6 +83,8 @@ were.
 
 ## Deploying it where the guardrails matter
 
+For a scored session, create competitor accounts before making the crew pages available. The first account starts enforcing sign-in for that exercise, and each signed-in team is limited to its own submissions, hints, and flight plans. Standings are public. Give access codes to crews privately and use HTTPS when sending credentials over a network.
+
 If competitors will have access to the machine:
 
 1. **Run the station on a machine competitors cannot log into.** Everything they

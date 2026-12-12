@@ -5,6 +5,13 @@
 </header>
 <nav class="workstation-nav" aria-label="Workstations">
   <a href="/">Crew messages</a><a href="/flightplan">Flight plans</a><a href="/scoreboard">Standings</a><a href="/console">Communications</a><a href="/admin">Administration</a>
+  {% if competitor_team %}
+  <form method="post" action="{{ url_for('logout') }}">
+    <button class="crew-signout" type="submit">Sign out ({{ competitor_team }})</button>
+  </form>
+  {% else %}
+  <a href="{{ url_for('competitor_login') }}">Competitor sign-in</a>
+  {% endif %}
 </nav>
 <div class="training-banner">TRAINING SIMULATION <span>{{ station_mode.banner }}</span></div>
 <script src="{{ url_for('static', filename='workstation.js') }}" defer></script>

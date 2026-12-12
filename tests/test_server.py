@@ -9,6 +9,7 @@ did with it.
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -465,3 +466,69 @@ def test_the_login_page_says_which_passwords_are_unset(station):
     app = create_app(station.cfg, station.controller, station.scoreboard, station.store)
     body = app.test_client().get("/login").data.decode()
     assert "netcontrol passwd" in body
+
+
+def issue_competitor_code(admin, team, action="create"):
+    response = admin.post("/admin/competitors", data={"team": team, "action": action})
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    return re.search(rb'id="issued-crew-code">([a-zA-Z0-9_-]+)<', response.data)[1].decode("ascii")
+
+
+def test_competitor_identity_controls_submissions_and_flight_plans(app, admin, console, station):
+    client = app.test_client()
+    assert client.get("/").status_code == 200
+    assert console.post("/admin/competitors", data={"team": "Crew A", "action": "create"}).status_code == 302
+    code = issue_competitor_code(admin, "Crew A")
+    issue_competitor_code(admin, "Crew B")
+    assert client.get("/").headers["Location"].startswith("/competitor/login")
+    assert client.get("/scoreboard").status_code == 200
+    assert client.get("/api/board").status_code == 401
+    assert client.get("/api/flightplans").status_code == 401
+    assert client.post("/hint", json={"team": "Crew A", "challenge": "alpha"}).status_code == 401
+    assert client.post("/competitor/login", data={"team": "Crew B", "code": code}).status_code == 401
+    assert client.post("/competitor/login", data={"team": "Crew A", "code": code}).status_code == 302
+    assert client.get("/api/admin/state").status_code == 403
+    assert client.get("/api/state").status_code == 403
+    assert client.get("/api/board?team=Crew+B").get_json()["team"] == "Crew A"
+    client.post("/submit", data={"team": "Crew B", "challenge": "alpha", "answer": "flag{alpha}"})
+    assert station.store.solved_ids("Crew A") == {"alpha"}
+    assert not station.store.solved_ids("Crew B")
+    plan = client.post("/flightplan", data={
+        "team": "Crew B", "callsign": "SIM172", "aircraft_type": "C172", "rules": "VFR",
+        "departure": "ZCDA", "destination": "ZPNB", "cruise_altitude_ft": 7500, "souls_on_board": 1,
+    }, headers={"Accept": "application/json"})
+    assert plan.status_code == 200
+    assert plan.get_json()["team"] == "Crew A"
+    assert client.get("/api/flightplans?team=Crew+B").get_json()["plans"][0]["team"] == "Crew A"
+    assert console.get("/api/flightplans").get_json()["plans"][0]["team"] == "Crew A"
+    assert client.post("/logout").headers["Location"] == "/competitor/login"
+    assert client.get("/api/board").status_code == 401
+
+
+def test_replacing_a_competitor_code_preserves_scores_and_ends_old_sessions(app, admin, station):
+    client = app.test_client()
+    station.store.record_solve("Existing Crew", "alpha", 100, False)
+    original = issue_competitor_code(admin, "Existing Crew")
+    assert admin.post("/admin/competitors", data={"team": "Existing Crew", "action": "create"}).status_code == 409
+    assert client.post("/competitor/login", data={"team": "Existing Crew", "code": original}).status_code == 302
+    replacement = issue_competitor_code(admin, "Existing Crew", action="replace")
+    assert client.get("/api/board").status_code == 401
+    assert client.post("/competitor/login", data={"team": "Existing Crew", "code": original}).status_code == 401
+    assert client.post("/competitor/login", data={"team": "Existing Crew", "code": replacement}).status_code == 302
+    assert station.store.standings() == [("Existing Crew", 100)]
+    assert original not in station.store.export_json()
+    assert replacement not in station.store.export_json()
+    stored_hash, _ = station.store.competitor_credentials("Existing Crew")
+    assert stored_hash.startswith("scrypt$")
+    assert replacement not in stored_hash
+
+
+def test_competitor_sign_in_rate_limits_failures(app, admin):
+    code = issue_competitor_code(admin, "Crew A")
+    client = app.test_client()
+    for _ in range(app.config["AUTHENTICATOR"].max_failures):
+        assert client.post("/competitor/login", data={"team": "Crew A", "code": "wrong"}).status_code == 401
+    refused = client.post("/competitor/login", data={"team": "Crew A", "code": code})
+    assert refused.status_code == 401
+    assert b"Wait a few minutes" in refused.data

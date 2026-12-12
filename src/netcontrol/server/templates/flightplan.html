@@ -28,7 +28,7 @@
 
   <form method="post" action="/flightplan" class="box">
     <label class="legend" for="team">Team</label>
-    <input id="team" name="team" value="{{ team }}" maxlength="48" required>
+    <input id="team" name="team" value="{{ team }}" maxlength="48" required{{ ' readonly' if competitor_team }}>
 
     <label class="legend" for="callsign">Aircraft identifier</label>
     <input id="callsign" name="callsign" maxlength="8" placeholder="SIM172" required>

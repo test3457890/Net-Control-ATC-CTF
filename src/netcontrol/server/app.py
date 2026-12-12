@@ -20,6 +20,7 @@ from pathlib import Path
 from flask import (
     Flask,
     Response,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -127,7 +128,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     @app.context_processor
     def workstation_context():
-        return {"station_mode": cfg.mode_spec, "station_exercise": cfg.exercise}
+        return {"station_mode": cfg.mode_spec, "station_exercise": cfg.exercise,
+                "competitor_team": competitor_team()}
 
     # --------------------------------------------------------- access control
     #
@@ -142,6 +144,18 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     def current_role() -> str:
         return session.get(ROLE_KEY, "")
+
+    def competitor_team() -> str:
+        if "competitor_team" not in g:
+            g.competitor_team = ""
+            if current_role() == authmod.COMPETITOR:
+                team = session.get("team", "")
+                credentials = store.competitor_credentials(team)
+                if credentials and hmac.compare_digest(session.get("credential_id", ""), credentials[1]):
+                    g.competitor_team = team
+                else:
+                    session.clear()
+        return g.competitor_team
 
     def has_role(required: str) -> bool:
         role = current_role()
@@ -185,6 +199,52 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     console_only = requires(authmod.OPERATOR)
     admin_only = requires(authmod.ADMIN)
 
+    @app.get("/competitor/login")
+    def competitor_login():
+        destination = url_for("flightplan_form") if request.args.get("next") == "/flightplan" else url_for("form")
+        if competitor_team():
+            return redirect(destination)
+        return render_template("competitor_login.html", destination=destination)
+
+    @app.post("/competitor/login")
+    def sign_in_competitor():
+        team = clean(request.form.get("team"), MAX_TEAM)
+        code = str(request.form.get("code", ""))[:256]
+        destination = url_for("flightplan_form") if request.form.get("next") == "/flightplan" else url_for("form")
+        credentials = store.competitor_credentials(team)
+        result = auth.authenticate_competitor(code, credentials[0] if credentials else "",
+                                              request.remote_addr or "?")
+        if not credentials or not result.ok:
+            message = "Wait a few minutes and try again." if result.retry_after_s else "Incorrect team name or access code."
+            return render_template("competitor_login.html", destination=destination, team=team, error=message), 401
+        session.clear()
+        session.update({ROLE_KEY: authmod.COMPETITOR, "team": team, "credential_id": credentials[1]})
+        return redirect(destination)
+
+    @app.route("/admin/competitors", methods=["GET", "POST"])
+    @admin_only
+    def admin_competitors():
+        team = code = error = ""
+        status = 200
+        if request.method == "POST":
+            team = clean(request.form.get("team"), MAX_TEAM)
+            action = request.form.get("action")
+            if not team or action not in ("create", "replace"):
+                error, status = "Enter a team name and choose an account action.", 400
+            else:
+                new_code = secrets.token_urlsafe(18)
+                saved = store.set_competitor_credentials(
+                    team, authmod.hash_password(new_code), authmod.new_session_token(),
+                    replace=action == "replace",
+                )
+                if saved:
+                    code = new_code
+                    store.log("competitor_code_issued", team)
+                else:
+                    error, status = "That account already exists." if action == "create" else "That account was not found.", 409
+        return render_template("competitor_accounts.html", teams=store.competitor_teams(),
+                               team=team, code=code, error=error), status
+
     def render_login(next_path, role=None, error=""):
         missing = auth.missing()
         if role not in authmod.ROLES:
@@ -227,11 +287,29 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     @app.post("/logout")
     def logout():
+        was_competitor = current_role() == authmod.COMPETITOR
         session.clear()
-        return redirect(url_for("login"))
+        return redirect(url_for("competitor_login" if was_competitor else "login"))
 
     def wants_json() -> bool:
         return "application/json" in (request.headers.get("Accept") or "")
+
+    def restrict_crew_access():
+        if competitor_team() or not store.competitor_sign_in_required():
+            return None
+        if request.path.startswith("/api/") or request.is_json or wants_json():
+            return jsonify(error="Sign in as a competitor first."), 401
+        return redirect(url_for("competitor_login", next=request.path))
+
+    def crew_access(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            denied = restrict_crew_access()
+            return denied if denied is not None else view(*args, **kwargs)
+        return wrapper
+
+    def crew_name(request_data):
+        return competitor_team() or clean(request_data.get("team"), MAX_TEAM)
 
     @app.before_request
     def same_origin_only():
@@ -272,8 +350,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     # ---------------------------------------------------------- participants
 
     @app.get("/")
+    @crew_access
     def form():
-        team = clean(request.args.get("team"), MAX_TEAM)
+        team = crew_name(request.args)
         available = scoreboard.available_for(team)
         return render_template(
             "form.html",
@@ -287,8 +366,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
 
     @app.post("/submit")
+    @crew_access
     def submit():
-        team = clean(request.form.get("team"), MAX_TEAM)
+        team = crew_name(request.form)
         challenge_id = clean(request.form.get("challenge"), 64)
         answer = clean(request.form.get("answer"), MAX_ANSWER)
 
@@ -312,17 +392,19 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
 
     @app.post("/checkin")
+    @crew_access
     def checkin():
-        team = clean(request.form.get("team"), MAX_TEAM)
+        team = crew_name(request.form)
         if team:
             store.ensure_team(team)
             controller.announce(msg.check_in(team))
         return redirect(url_for("form", team=team))
 
     @app.post("/hint")
+    @crew_access
     def hint():
         payload = request.get_json(silent=True) or request.form
-        team = clean(payload.get("team"), MAX_TEAM)
+        team = crew_name(payload)
         challenge_id = clean(payload.get("challenge"), 64)
         try:
             index = int(payload.get("index", 0))
@@ -346,8 +428,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
 
     @app.get("/api/board")
+    @crew_access
     def api_board():
-        team = clean(request.args.get("team"), MAX_TEAM)
+        team = crew_name(request.args)
         return jsonify(
             {
                 "team": team,
@@ -608,8 +691,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     # ------------------------------------------------------- flight plans
 
     @app.get("/flightplan")
+    @crew_access
     def flightplan_form():
-        team = clean(request.args.get("team"), MAX_TEAM)
+        team = crew_name(request.args)
         return render_template(
             "flightplan.html",
             event=cfg.server.event_name,
@@ -622,8 +706,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
 
     @app.post("/flightplan")
+    @crew_access
     def file_flightplan():
-        team = clean(request.form.get("team"), MAX_TEAM)
+        team = crew_name(request.form)
         if not team:
             return _plan_page(team, "Put your team name in first."), 400
 
@@ -670,7 +755,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         """A team sees only its own plans. An operator sees all of them."""
         if has_role(authmod.OPERATOR):
             return jsonify({"plans": [p.as_dict() for p in plans.all()]})
-        team = clean(request.args.get("team"), MAX_TEAM)
+        denied = restrict_crew_access()
+        if denied is not None:
+            return denied
+        team = crew_name(request.args)
         if not team:
             return jsonify({"plans": []})
         return jsonify({"plans": [p.as_dict() for p in plans.for_team(team)]})

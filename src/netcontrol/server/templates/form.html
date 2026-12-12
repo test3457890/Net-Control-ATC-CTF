@@ -38,7 +38,7 @@
 
   <form method="post" action="/checkin" class="box">
     <label class="legend" for="checkin-team">Station calling</label>
-    <input id="checkin-team" name="team" value="{{ team }}" placeholder="Your team name" required>
+    <input id="checkin-team" name="team" value="{{ team }}" placeholder="Your team name" required{{ ' readonly' if competitor_team }}>
     <button type="submit">Check in</button>
   </form>
 
@@ -48,7 +48,7 @@
   <form method="post" action="/submit" class="box">
     {% if scenario %}<input type="hidden" name="run_id" id="scenario-run-id" value="{{ scenario.run_id }}">{% endif %}
     <label class="legend" for="team">Station calling</label>
-    <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required>
+    <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required{{ ' readonly' if competitor_team }}>
 
     <label class="legend" for="challenge">Task</label>
     <select id="challenge" name="challenge" required>

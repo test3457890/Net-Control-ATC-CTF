@@ -1,6 +1,6 @@
 # Install, update and launch
 
-For x64 Windows 10 or 11, download [Install-Net-Control.cmd](../Install-Net-Control.cmd) using GitHub's **Download raw file** button and run it while online. Setup downloads SHA-256-verified copies of MinGit and Python with Tk, creates the local Python environment, and clones official `main`. It installs under `%LOCALAPPDATA%NetControlATC` for the current user and adds **Net Control ATC CTF** to the Start menu. The first time you start the station, the launcher asks you to create an administrator password and defaults to ATC if you have no exercise selected.
+For x64 Windows 10 or 11, download [Install-Net-Control.cmd](../Install-Net-Control.cmd) using GitHub's **Download raw file** button and run it while online. Setup downloads SHA-256-verified copies of MinGit and Python with Tk, creates the local Python environment, and clones official `main`. It installs under `%LOCALAPPDATA%\NetControlATC` for the current user and adds **Net Control ATC CTF** to the Start menu. The first time you start the station, the launcher asks you to create an administrator password and defaults to ATC if you have no exercise selected.
 
 For a manual install, install Python 3.11 or newer with Tk support and Git on PATH. Clone the official repository.
 
