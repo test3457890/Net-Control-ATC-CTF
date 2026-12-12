@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
 </head>
 <body>
-<div class="panel">
+{% include "workstation.html" %}
+<main id="workspace" class="panel" tabindex="-1">
   <div class="rack">
-    <div class="engraved">Net control</div>
+    <div><div class="engraved">Communications position</div><h1 class="workspace-title">Station console</h1></div>
     <div class="ident-block">
       <div class="callsign">{{ callsign or 'NO CALL SIGN' }}</div>
       <div class="sub">{{ service }}{% if frequency %} &middot; {{ frequency }}{% endif %}</div>
@@ -20,7 +21,7 @@
     <div class="lampbox">
       <div id="lamp" class="lamp"></div>
       <div class="engraved">Transmit</div>
-      <div id="lamp-caption" class="caption">standing by</div>
+      <div id="lamp-caption" class="caption" role="status">standing by</div>
     </div>
 
     <div class="display">
@@ -54,10 +55,10 @@
   </div>
 
   <div class="traffic">
-    <div class="engraved">Traffic</div>
+    <h2 class="engraved">Transmission log</h2><p class="caption">Station records / newest traffic from the current session</p>
     <ul id="traffic"></ul>
   </div>
-</div>
+</main>
 <script src="{{ url_for('static', filename='console.js') }}"></script>
 </body>
 </html>

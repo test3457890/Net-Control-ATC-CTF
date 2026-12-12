@@ -1,11 +1,39 @@
-# Net Control ATC
+# Net Control ATC CTF
 
-Net Control ATC is a local radio and air traffic communications simulator with a separate capture-the-flag workflow.
+**A local aviation communications and cybersecurity training workstation.** Crews respond to timed cues, file flight plans, and submit challenge answers. Instructors run the exercise, manage communications, and track crew scores from a separate controller position.
 
-Start with [START_HERE.md](START_HERE.md). For the first pilot review, use Demo mode with the fictional Cedar Ground station and no radio hardware. Try a radio check, a flight-plan confirmation, an unclear transmission, and a taxi request. The default controller uses fixed phrases and asks the pilot to stand by on requests that require controller clearance or action.
+[Quick start](START_HERE.md) · [Windows setup and updates](docs/UPDATES.md) · [Screenshots](docs/SCREENSHOTS.md) · [Team checklist](docs/ATC-CTF-Team-Build-Plan.md) · [Verify the build](docs/VERIFICATION.md)
 
-See [ATC behavior](docs/ATC.md) and [flight plans](docs/FLIGHTPLANS.md) for pilot and operator examples.
+[![Communications workstation in the running Demo application](docs/screenshots/02-communications.png)](docs/SCREENSHOTS.md)
 
-For the stationary pilot walkthrough, see [Demo pilot review](docs/PILOT-REVIEW.md).
-For the three built-in exercise modes and team start-up steps, see [ATC CTF team build plan](docs/ATC-CTF-Team-Build-Plan.md).
-To hand the build to an independent reviewer, send the [verification brief](docs/VERIFICATION.md).
+## Choose an exercise
+
+| Mode | What crews practice |
+| --- | --- |
+| **ATC** · `atc` | Callsign identification, hold-position readbacks, simulated radio loss, and tower light cues. |
+| **Flight Simulator** · `flight-sim` | Responding to simulated fire and radio loss. An optional read-only feed ties cue timing to aircraft state. |
+| **Cyber Defense** · `cyber-defense` | Comparing fictional reports, spotting conflicting instructions, and verifying recovery after a simulated outage. |
+
+Run all three in **Demo** with fictional data and no radio hardware. The app presents exercise cues. The instructor uses the simulator's separate controls to mirror cockpit failures.
+
+## Run it locally
+
+Install **Python 3.11 or newer with Tk** and **Git**. For the build under review, use the [workstation PR](https://github.com/test3457890/Net-Control-ATC-CTF/pull/1). The PR describes how to check out that revision for team testing.
+
+1. On Windows, run `launch-windows.cmd`. On Linux or macOS, run `./launch.sh`. A fresh checkout gets a local virtual environment and starter configuration.
+2. Generate a local administrator password hash and select an exercise in `config/station.toml`. Follow the [first-run guide](START_HERE.md).
+3. Open the launcher, choose **Start station / open administration**, then select **Timed rehearsal** and **Start**. Open the crew view in a second browser window.
+
+The launcher checks official `main`. Installing an update requires an explicit click and a clean `main` checkout. See [recovery and update safeguards](docs/UPDATES.md).
+
+## Verification and readiness
+
+- **Hardware-free team rehearsal** uses the tested Demo workstation and fictional fixtures.
+- **Windows** has hosted install, update, and process-lifecycle checks. Confirm the interactive launcher on the workstation the team will use.
+- **External pilot and simulator sessions** need cabinet telemetry, headset, and pilot walkthrough checks. See the [acceptance checklist](docs/ATC-CTF-Team-Build-Plan.md).
+
+A filed or accepted flight plan does not authorize movement. The public repository contains sample exercise answers. Keep competition-specific packs private.
+
+For training and demonstration only.
+
+[Developer guide](docs/DEVELOPERS.md) · [Design notes](docs/DESIGN.md) · [Simulator setup](docs/SIMULATOR.md) · [Wiki](https://github.com/test3457890/Net-Control-ATC-CTF/wiki)

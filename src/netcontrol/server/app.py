@@ -85,7 +85,7 @@ def clean(value, limit: int) -> str:
 
 
 def create_app(cfg, controller, scoreboard, store, authenticator=None,
-               plans=None, atc=None, simulator=None, station=None) -> Flask:
+               plans=None, atc=None, simulator=None, station=None, desktop_instance=None) -> Flask:
     app = Flask(__name__)
     scenario = scoreboard.scenario
 
@@ -106,6 +106,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=cfg.admin.session_minutes),
         MAX_CONTENT_LENGTH=cfg.server.max_request_bytes,
     )
+
+    @app.context_processor
+    def workstation_context():
+        return {"station_mode": cfg.mode_spec, "station_exercise": cfg.exercise}
 
     # --------------------------------------------------------- access control
     #
@@ -229,7 +233,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         )
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        # Keep same-origin form navigation origins intact. Chromium can send
+        # Origin: null for POST forms under no-referrer, breaking login and
+        # crew submissions against the strict origin check above.
+        response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
@@ -326,7 +333,11 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     @app.get("/healthz")
     def healthz():
-        return jsonify({"ok": True, "event": cfg.server.event_name})
+        state = {"ok": True, "event": cfg.server.event_name}
+        if desktop_instance:
+            # A per-child identifier for readiness, never an authorization token.
+            state["desktop_instance"] = desktop_instance
+        return jsonify(state)
 
     # --------------------------------------------------------------- console
 

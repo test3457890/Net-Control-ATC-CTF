@@ -27,6 +27,10 @@ python -m netcontrol serve --config config/station.toml
 
 Open the printed **Administration** link. Under **Automatic exercise**, choose **Timed rehearsal**, then select **Start**. Open the **Message form** in a separate window for the crew. Timed rehearsal works without simulator or radio hardware. For connected flight practice, use **Simulator phase and timing** after confirming the read-only feed is current. The app displays exercise cues while the instructor uses the cabinet's separate controls for any native cockpit failures.
 
+## Desktop launcher and updates
+
+After configuring credentials and selecting a Demo exercise, double-click `launch-windows.cmd` on Windows or run `./launch.sh` on Linux/macOS. The local launcher offers Check for updates and Install update and run. See [installation, update safeguards and recovery](docs/UPDATES.md).
+
 ## Guides
 
 - [Team setup and acceptance checklist](docs/ATC-CTF-Team-Build-Plan.md)

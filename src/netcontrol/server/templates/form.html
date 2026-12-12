@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
 </head>
 <body>
-<main class="blank">
+{% include "workstation.html" %}
+<main id="workspace" class="blank" tabindex="-1">
   <header class="head">
-    <div class="legend">Radiogram</div>
+    <div class="legend">Crew position / messages</div>
     <h1>{{ event }}</h1>
     {% if frequency %}<div class="freq">Working {{ frequency }}</div>{% endif %}
   </header>
