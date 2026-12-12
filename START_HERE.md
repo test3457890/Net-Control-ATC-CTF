@@ -39,7 +39,7 @@ Open the printed **Administration** link. Under **Automatic exercise**, choose *
 
 ## Desktop launcher and updates
 
-After configuring credentials and selecting a Demo exercise, double-click `launch-windows.cmd` on Windows or run `./launch.sh` on Linux/macOS. The local launcher offers Check for updates and Install update and run. See [installation, update safeguards and recovery](docs/UPDATES.md).
+After configuring credentials and selecting a Demo exercise, double-click `launch-windows.cmd` on Windows or run `./launch.sh` on Linux/macOS. Open **Administrator maintenance** in the launcher to check for updates, install them, or repair the installation. See [installation, update safeguards and recovery](docs/UPDATES.md).
 
 ## Guides
 

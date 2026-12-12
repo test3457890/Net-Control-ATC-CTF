@@ -74,6 +74,18 @@ def test_browser_tab_icon_is_public(client):
     assert response.data.startswith(b"\x00\x00\x01\x00")
 
 
+def test_maintenance_instructions_are_only_in_administration(client, admin, console):
+    for route in ("/", "/sign-in", "/competitor/login"):
+        page = client.get(route)
+        assert b"Administrator maintenance" not in page.data
+        assert b"github.com" not in page.data.lower()
+    assert console.get("/admin").status_code == 302
+    page = admin.get("/admin")
+    assert b"Workstation maintenance" in page.data
+    assert b"Administrator maintenance" in page.data
+    assert b"github.com" not in page.data.lower()
+
+
 def test_activity_is_private_and_records_failures_without_credentials(app, station):
     def fail():
         raise RuntimeError("exception-private-detail")

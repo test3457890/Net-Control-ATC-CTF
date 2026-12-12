@@ -14,7 +14,9 @@ Set operator and administrator password hashes as described in [Start Here](../S
 
 On Windows, double-click `launch-windows.cmd` or run it from Command Prompt to retain the terminal output. The first launch creates `.venv` and starter configuration. For a noninteractive setup check, run `launch-windows.cmd --check-install`. On Linux or macOS, run `./launch.sh`; Tk support may need a separate OS package such as `python3-tk` on Debian/Ubuntu. The launcher does not require administrator rights.
 
-The launcher checks the official GitHub `main` branch in the background at startup and every five minutes while it is open. The Demo station is available while GitHub is unreachable. Use **Check for updates** to try again. When an update is available, follow these steps.
+In the desktop launcher, choose **Administrator maintenance** and enter your local Administrator password. The launcher checks the official GitHub `main` branch when maintenance opens. Use **Check for updates** to retry or refresh. Maintenance locks after five minutes, when you start or open the station, or when you choose **Lock maintenance**. The Demo station is available while GitHub is unreachable.
+
+When an update is available, follow these steps.
 
 1. End the exercise and select Install update and run.
 2. Confirm that the current training session can end.
