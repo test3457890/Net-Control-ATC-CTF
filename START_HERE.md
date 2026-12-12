@@ -1,6 +1,6 @@
 # Start the Net Control ATC CTF
 
-On x64 Windows 10 or 11, use [Install-Net-Control.cmd](Install-Net-Control.cmd). Choose **Download raw file** on GitHub and run the downloaded file while online. In the launcher, choose **Start station / open sign-in** and create your local administrator password. Sign in with the **Administrator** role. In Administration, choose **Timed rehearsal**, select **Start**, and open the crew view in a second browser window. Later, open **Net Control ATC CTF** from the Start menu.
+On x64 Windows 10 or 11, use [Install-Net-Control.cmd](Install-Net-Control.cmd). Choose **Download raw file** on GitHub and run the downloaded file while online. The Start menu shortcut opens the sign-in screen. On the first launch, create your local administrator password when prompted. Choose **Administrator** under **Staff sign-in** to set up the exercise, or use **Competitor sign-in** with a team access code. In Administration, choose **Timed rehearsal**, select **Start**, and open the crew view in a second browser window. Later, open **Net Control ATC CTF** from the Start menu.
 
 The first-run setup selects ATC if no exercise is configured. To choose a different exercise, stop the station and edit the top-level setting in `%LOCALAPPDATA%\NetControlATC\workstation\config\station.toml` using the table below.
 

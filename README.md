@@ -18,7 +18,7 @@ Run all three in **Demo** with fictional data and no radio hardware. The app pre
 
 ## Run it locally
 
-On x64 Windows 10 or 11, open [Install-Net-Control.cmd](Install-Net-Control.cmd), choose **Download raw file**, and run the downloaded file. Setup needs internet access and installs Git and Python with Tk for your account. It opens the launcher and adds **Net Control ATC CTF** to the Start menu. Select **Start station / open sign-in** to create your local administrator password and start the default ATC Demo. See the [first-run guide](START_HERE.md) for the other exercises.
+On x64 Windows 10 or 11, open [Install-Net-Control.cmd](Install-Net-Control.cmd), choose **Download raw file**, and run the downloaded file. Setup needs internet access and installs Git and Python with Tk for your account. It opens the launcher and adds **Net Control ATC CTF** to the Start menu. The Start menu shortcut opens staff and competitor sign-in. Create a local administrator password when prompted on first launch. See the [first-run guide](START_HERE.md) for the other exercises.
 
 For a manual checkout, install **Python 3.11 or newer with Tk** and **Git**.
 
