@@ -1,6 +1,6 @@
 <a class="skip" href="#workspace">Skip to workspace</a>
 <header class="workstation-bar">
-  <a class="brand" href="/">NC<span>NET CONTROL / ATC CTF</span></a>
+  <a class="brand" href="{{ url_for('sign_in') }}"><img src="{{ url_for('static', filename='flight-sim-cyber-team.png') }}" width="42" height="37" alt=""><span>NET CONTROL / ATC CTF</span></a>
   <div class="station-mode">{{ station_mode.label }} <span>{{ station_exercise or 'Custom exercise' }}</span></div>
 </header>
 <nav class="workstation-nav" aria-label="Workstations">

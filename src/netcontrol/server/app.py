@@ -245,7 +245,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         return render_template("competitor_accounts.html", teams=store.competitor_teams(),
                                team=team, code=code, error=error), status
 
-    def render_login(next_path, role=None, error=""):
+    def render_login(next_path, role=None, error="", startup=False):
         missing = auth.missing()
         if role not in authmod.ROLES:
             admin_only_configured = authmod.OPERATOR in missing and authmod.ADMIN not in missing
@@ -258,7 +258,13 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             selected_role=role,
             error=error,
             next_path=next_path,
+            startup=startup,
+            competitor_required=startup and store.competitor_sign_in_required(),
         )
+
+    @app.get("/sign-in")
+    def sign_in():
+        return render_login(url_for("admin_portal"), startup=True)
 
     @app.get("/login")
     def login():
@@ -271,11 +277,14 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             return refuse_remote_admin()
         password = str(request.form.get("password") or "")[:256]
         next_path = request.form.get("next") or "/console"
+        startup = request.form.get("startup") == "1"
+        if startup:
+            next_path = url_for("admin_portal" if role == authmod.ADMIN else "console")
         result = auth.authenticate(role, password, who=request.remote_addr or "?")
 
         if not result.ok:
             store.log("auth_failed", f"{role} from {request.remote_addr}")
-            return render_login(next_path, role=role, error=result.reason), 401
+            return render_login(next_path, role=role, error=result.reason, startup=startup), 401
 
         session.clear()
         session[ROLE_KEY] = result.role

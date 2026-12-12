@@ -85,6 +85,10 @@ class StationProcess:
         host = f"[{self.host}]" if ":" in self.host else self.host
         return f"http://{host}:{self.port}/admin"
 
+    @property
+    def sign_in_url(self):
+        return self.admin_url.removesuffix("/admin") + "/sign-in"
+
     def start(self):
         if self.running:
             raise updates.UpdateError("The launcher already owns a station.")
@@ -151,8 +155,8 @@ class Launcher:
         self.restart = None
         self.start_deadline = None
         window.title("Net Control | Workstation launcher")
-        window.geometry("680x480")
-        window.minsize(620, 440)
+        window.geometry("680x550")
+        window.minsize(620, 520)
         window.configure(bg="#10161c")
         style = ttk.Style(window)
         style.theme_use("clam")
@@ -161,7 +165,14 @@ class Launcher:
         style.configure("TButton", font=("Segoe UI", 10), padding=9)
         frame = ttk.Frame(window, padding=24)
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text="NET CONTROL / ATC CTF", font=("Segoe UI", 19)).pack(anchor="w")
+        assets = Path(__file__).resolve().parent / "server" / "static"
+        original = tk.PhotoImage(file=assets / "flight-sim-cyber-team.png")
+        self.logo = original.subsample(13)
+        window.iconphoto(True, self.logo)
+        if sys.platform == "win32":
+            window.iconbitmap(str(assets / "favicon.ico"))
+        ttk.Label(frame, text="  NET CONTROL / ATC CTF", image=self.logo, compound="left",
+                  font=("Segoe UI", 19)).pack(anchor="w")
         self.status = tk.StringVar(value="Checking GitHub main for updates…")
         ttk.Label(frame, textvariable=self.status, wraplength=550).pack(anchor="w", pady=10)
         self.run_status = tk.StringVar(value="Station stopped")
@@ -169,7 +180,7 @@ class Launcher:
         self.check_button = ttk.Button(frame, text="Check for updates", command=self.check)
         self.update_button = ttk.Button(frame, text="Install update and run", command=self.install)
         self.repair_button = ttk.Button(frame, text="Repair installation", command=self.repair)
-        self.start_button = ttk.Button(frame, text="Start station / open administration", command=self.start)
+        self.start_button = ttk.Button(frame, text="Start station / open sign-in", command=self.start)
         self.stop_button = ttk.Button(frame, text="Stop station", command=self.stop)
         for button in (self.check_button, self.update_button, self.repair_button, self.start_button, self.stop_button):
             button.pack(anchor="w", pady=3)
@@ -255,7 +266,7 @@ class Launcher:
             return
         if self.station.running:
             if self.station.ready():
-                webbrowser.open(self.station.admin_url)
+                webbrowser.open(self.station.sign_in_url)
             return
         try:
             if not demo_config(ROOT).admin.admin_password_hash:
@@ -342,7 +353,7 @@ class Launcher:
             elif self.start_deadline and self.station.ready():
                 self.start_deadline = None
                 self.run_status.set("Demo station running.")
-                webbrowser.open(self.station.admin_url)
+                webbrowser.open(self.station.sign_in_url)
             elif self.start_deadline and time.monotonic() > self.start_deadline:
                 self.start_deadline = None
                 self.status.set("Startup could not be verified. See var/launcher.log.")

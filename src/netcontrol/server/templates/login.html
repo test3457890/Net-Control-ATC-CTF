@@ -7,12 +7,22 @@
 </head>
 <body>
 {% include "workstation.html" %}
-<main id="workspace" class="panel login-panel" tabindex="-1">
+<main id="workspace" class="panel {{ 'startup-panel' if startup else 'login-panel' }}" tabindex="-1">
+  {% if startup %}
+  <div class="signin-header">
+    <img src="{{ url_for('static', filename='flight-sim-cyber-team.png') }}" width="132" height="117" alt="Flight Sim Cyber Team">
+    <h1>Sign in to Net Control</h1>
+  </div>
+  <div class="signin-options">
+    <section class="traffic" aria-labelledby="staff-signin-title">
+    <h2 id="staff-signin-title">Staff sign-in</h2>
+  {% else %}
   <div class="rack">
     <div class="engraved">Restricted</div>
     <div class="ident-block"><div class="sub">{{ mode.label }}</div></div>
   </div>
   <p class="caption">{{ mode.banner }}</p>
+  {% endif %}
 
   {% if selected_role in missing %}
     <p class="caption">
@@ -26,6 +36,7 @@
 
   <form method="post" action="/login" class="say login-form">
     <input type="hidden" name="next" value="{{ next_path }}">
+    {% if startup %}<input type="hidden" name="startup" value="1">{% endif %}
     <label class="engraved" for="role">Role</label>
     <select id="role" name="role">
       <option value="operator"{{ ' selected' if selected_role == 'operator' }}>Operator, runs the net</option>
@@ -35,6 +46,19 @@
     <input id="password" name="password" type="password" autocomplete="current-password" required>
     <button class="btn" type="submit">Sign in</button>
   </form>
+  {% if startup %}
+    </section>
+    <section class="traffic" aria-labelledby="crew-signin-title">
+      <h2 id="crew-signin-title">Competitor sign-in</h2>
+      {% with destination=url_for('form'), error='' %}
+        {% include "competitor_signin_form.html" %}
+      {% endwith %}
+    </section>
+  </div>
+  {% if not competitor_required %}
+  <p><a href="{{ url_for('form') }}">Open practice without an account</a></p>
+  {% endif %}
+  {% endif %}
 </main>
 </body>
 </html>

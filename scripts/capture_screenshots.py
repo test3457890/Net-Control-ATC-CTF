@@ -71,7 +71,9 @@ def capture():
             errors=[]
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('console', lambda msg: errors.append(msg.text) if msg.type=='error' else None)
-            page.goto(base+'/login?next=/admin')
+            page.goto(base+'/sign-in')
+            expect(page.get_by_role('heading', name='Competitor sign-in')).to_be_visible()
+            expect(page.get_by_role('img', name='Flight Sim Cyber Team')).to_be_visible()
             page.keyboard.press('Tab')
             skip = page.get_by_role('link', name='Skip to workspace')
             expect(skip).to_be_focused()
@@ -115,7 +117,7 @@ def capture():
             expect(page.locator('main')).to_be_visible()
             page.goto(base+'/?team=Demo%20Crew')
             page.screenshot(path=str(out/'03-crew-messages.png'),full_page=True)
-            for route in ['/', '/admin','/console','/flightplan','/scoreboard','/login']:
+            for route in ['/', '/admin','/console','/flightplan','/scoreboard','/sign-in']:
                 page.set_viewport_size({'width':390,'height':844})
                 page.goto(base+route)
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), route+' overflows'
@@ -129,12 +131,14 @@ def capture():
             page.get_by_role('button', name='Create account').click()
             access_code = page.locator('#issued-crew-code').inner_text()
             crew = browser.new_page(viewport={'width':320, 'height':844})
-            crew.goto(base+'/flightplan')
+            crew.goto(base+'/sign-in')
             expect(crew.get_by_role('heading', name='Competitor sign-in')).to_be_visible()
+            expect(crew.get_by_role('link', name='Open practice without an account')).to_have_count(0)
             crew.get_by_label('Team name').fill('Demo Crew')
             crew.get_by_label('Access code').fill(access_code)
-            crew.get_by_role('button', name='Sign in').click()
-            crew.wait_for_url(base+'/flightplan')
+            crew.get_by_role('button', name='Sign in as competitor').click()
+            crew.wait_for_url(base+'/')
+            crew.get_by_role('link', name='Flight plans').click()
             expect(crew.get_by_label('Team', exact=True)).to_have_value('Demo Crew')
             assert not crew.get_by_label('Team', exact=True).is_editable()
             assert crew.evaluate('document.documentElement.scrollWidth <= innerWidth')

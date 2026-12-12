@@ -1,0 +1,10 @@
+  <p class="caption">Use the team name and access code issued by your instructor.</p>
+  {% if error %}<p class="caption" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('sign_in_competitor') }}" class="say login-form">
+    <input type="hidden" name="next" value="{{ destination }}">
+    <label class="engraved" for="crew-name">Team name</label>
+    <input id="crew-name" name="team" maxlength="48" autocomplete="username" value="{{ team | default('') }}" required>
+    <label class="engraved" for="crew-code">Access code</label>
+    <input id="crew-code" name="code" type="password" maxlength="256" autocomplete="current-password" required>
+    <button class="btn" type="submit">{{ "Sign in as competitor" if startup else "Sign in" }}</button>
+  </form>
