@@ -241,9 +241,10 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             message = result.reason if result.busy else (
                 "Wait a few minutes and try again." if result.retry_after_s else "Incorrect team name or access code."
             )
-            return render_template("competitor_login.html", destination=destination, team=team, error=message), (
-                429 if result.busy else 401
-            )
+            status = 429 if result.busy else 401
+            if request.form.get("startup") == "1":
+                return render_login(url_for("admin_portal"), startup=True, crew_error=message, team=team), status
+            return render_template("competitor_login.html", destination=destination, team=team, error=message), status
         end_session()
         session.update({ROLE_KEY: authmod.COMPETITOR, "team": team, "credential_id": credentials[1],
                         "crew_token": crew_sessions.issue(authmod.COMPETITOR)})
@@ -288,7 +289,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             result.retry_after_s
         ) else ("Administrator password confirmation failed.", 403)
 
-    def render_login(next_path, role=None, error="", startup=False):
+    def render_login(next_path, role=None, error="", startup=False, crew_error="", team=""):
         missing = auth.missing()
         if role not in authmod.ROLES:
             admin_only_configured = authmod.OPERATOR in missing and authmod.ADMIN not in missing
@@ -302,6 +303,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             error=error,
             next_path=next_path,
             startup=startup,
+            crew_error=crew_error,
+            team=team,
             competitor_required=startup and store.competitor_sign_in_required(),
         )
 
@@ -336,9 +339,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         end_session()
         session["staff_token"] = staff_sessions.issue(result.role)
         store.log("auth_ok", f"{result.role} from {request.remote_addr}")
-        # Only ever redirect somewhere inside this application.
-        if not next_path.startswith("/") or next_path.startswith("//"):
-            next_path = "/console"
+        staff_pages = {url_for(endpoint) for endpoint in ("admin_portal", "admin_activity", "admin_competitors", "console")}
+        if next_path not in staff_pages or (result.role == authmod.OPERATOR and next_path != url_for("console")):
+            next_path = url_for("console")
         return redirect(next_path)
 
     @app.post("/logout")

@@ -169,6 +169,9 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
             else:
                 assert github.winfo_x() >= station.winfo_x() + station.winfo_width()
             assert github.winfo_rootx() + github.winfo_width() <= window.winfo_rootx() + window.winfo_width()
+            wait_for(lambda: launcher.repair_button.winfo_rooty() + launcher.repair_button.winfo_height() <= (
+                window.winfo_rooty() + window.winfo_height()
+            ))
 
         launcher.check_button.invoke()
         wait_for(lambda: launcher.update_button.instate(["!disabled"]))

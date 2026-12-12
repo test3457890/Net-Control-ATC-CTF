@@ -10,8 +10,8 @@
 <main id="workspace" class="panel {{ 'startup-panel' if startup else 'login-panel' }}" tabindex="-1">
   {% if startup %}
   <div class="signin-header">
-    <img src="{{ url_for('static', filename='flight-sim-cyber-team.png') }}" width="132" height="117" alt="Flight Sim Cyber Team">
-    <h1>Sign in to Net Control</h1>
+    <img src="{{ url_for('static', filename='flight-sim-cyber-team.png') }}" width="164" height="145" alt="Flight Sim Cyber Team">
+    <div><h1>Sign in to Net Control</h1><p class="caption">{{ event }}</p></div>
   </div>
   <div class="signin-options">
     <section class="traffic" aria-labelledby="staff-signin-title">
@@ -38,7 +38,7 @@
     <input type="hidden" name="next" value="{{ next_path }}">
     {% if startup %}<input type="hidden" name="startup" value="1">{% endif %}
     <label class="engraved" for="role">Role</label>
-    <select id="role" name="role">
+    <select id="role" name="role" autocomplete="off">
       <option value="operator"{{ ' selected' if selected_role == 'operator' }}>Operator, runs the net</option>
       <option value="admin"{{ ' selected' if selected_role == 'admin' }}>Administrator, manages the station</option>
     </select>
@@ -50,7 +50,7 @@
     </section>
     <section class="traffic" aria-labelledby="crew-signin-title">
       <h2 id="crew-signin-title">Competitor sign-in</h2>
-      {% with destination=url_for('form'), error='' %}
+      {% with destination=url_for('form'), error=crew_error %}
         {% include "competitor_signin_form.html" %}
       {% endwith %}
     </section>

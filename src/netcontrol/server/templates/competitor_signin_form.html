@@ -2,6 +2,7 @@
   {% if error %}<p class="caption" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="{{ url_for('sign_in_competitor') }}" class="say login-form">
     <input type="hidden" name="next" value="{{ destination }}">
+    {% if startup %}<input type="hidden" name="startup" value="1">{% endif %}
     <label class="engraved" for="crew-name">Team name</label>
     <input id="crew-name" name="team" maxlength="48" autocomplete="username" value="{{ team | default('') }}" required>
     <label class="engraved" for="crew-code">Access code</label>

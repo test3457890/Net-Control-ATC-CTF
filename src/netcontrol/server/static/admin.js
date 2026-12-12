@@ -4,6 +4,11 @@
 // in the system.
 (function () {
   const $ = (id) => document.getElementById(id);
+  let plansSnapshot;
+  let planSaving = false;
+  let refreshing = false;
+  let planRevision = 0;
+  const actionLabel = { accepted: "Accept", rejected: "Reject", active: "Mark active", closed: "Close", pending: "Reopen" };
 
   function cell(row, text, className) {
     const td = document.createElement("td");
@@ -13,30 +18,52 @@
     return td;
   }
 
-  async function post(path, body) {
-    const response = await fetch(path, {
+  async function read(path, options) {
+    const response = await fetch(path, options);
+    if (response.status === 401 || response.status === 403) throw new Error("Sign in again to continue.");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "The station could not complete that action.");
+    return data;
+  }
+
+  function post(path, body) {
+    return read(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body || {}),
     });
-    return response.json();
   }
 
   async function setStatus(planId, status) {
+    if (planSaving) return;
     let reason = "";
     if (status === "rejected") {
-      reason = prompt("Reason for rejecting " + planId + "?") || "";
+      reason = prompt("Reason for rejecting " + planId + "?");
+      if (reason === null) return;
     }
-    await post("/api/flightplans/" + encodeURIComponent(planId) + "/status", {
-      status: status,
-      reason: reason,
-    });
+    const out = $("plan-result");
+    planSaving = true;
+    planRevision++;
+    out.textContent = "Saving flight plan…";
+    try {
+      await post("/api/flightplans/" + encodeURIComponent(planId) + "/status", {status, reason});
+      out.textContent = planId + " is now " + status + ".";
+    } catch (error) {
+      out.textContent = "Could not update " + planId + ". " + error.message;
+    } finally {
+      planSaving = false;
+      planRevision++;
+    }
     refresh();
   }
 
   function drawPlans(plans) {
     const table = $("plans");
     if (!table) return;
+    const snapshot = JSON.stringify(plans);
+    if (snapshot === plansSnapshot) return;
+    plansSnapshot = snapshot;
+    const focused = table.contains(document.activeElement) ? document.activeElement : null;
     table.replaceChildren();
 
     const header = document.createElement("tr");
@@ -52,6 +79,7 @@
       const td = cell(row, "No flight plans filed yet.");
       td.colSpan = 7;
       table.appendChild(row);
+      if (focused) $("plan-region").focus();
       return;
     }
 
@@ -66,6 +94,8 @@
            "status-" + plan.status);
 
       const actions = document.createElement("td");
+      const buttons = document.createElement("div");
+      buttons.className = "plan-actions";
       const available = {
         pending: ["accepted", "rejected"],
         accepted: ["active", "closed"],
@@ -76,12 +106,22 @@
       for (const next of available) {
         const button = document.createElement("button");
         button.className = "btn";
-        button.textContent = next;
+        button.textContent = actionLabel[next];
+        button.setAttribute("aria-label", actionLabel[next] + " " + plan.plan_id);
+        button.dataset.plan = plan.plan_id;
+        button.dataset.action = next;
         button.addEventListener("click", () => setStatus(plan.plan_id, next));
-        actions.appendChild(button);
+        buttons.appendChild(button);
       }
+      actions.appendChild(buttons);
       row.appendChild(actions);
       table.appendChild(row);
+    }
+    if (focused) {
+      const buttons = [...table.querySelectorAll("button")];
+      const same = buttons.find(button => button.dataset.plan === focused.dataset.plan &&
+        button.dataset.action === focused.dataset.action);
+      (same || buttons.find(button => button.dataset.plan === focused.dataset.plan) || $("plan-region")).focus();
     }
   }
 
@@ -108,13 +148,18 @@
   }
 
   async function refresh() {
+    if (refreshing) return;
+    refreshing = true;
+    const revision = planRevision;
     try {
-      const state = await (await fetch("/api/atc/state")).json();
-      if (state.error) return;
-      drawPlans(state.plans || []);
+      const state = await read("/api/atc/state");
+      if (!planSaving && revision === planRevision) drawPlans(state.plans || []);
       drawAtc(state);
-    } catch (e) {
-      /* the portal keeps working if one poll fails */
+      $("portal-connection").textContent = "";
+    } catch (error) {
+      $("portal-connection").textContent = "Unable to refresh flight plans and simulator status. " + error.message;
+    } finally {
+      refreshing = false;
     }
   }
 
@@ -125,14 +170,17 @@
       const heard = box.value.trim();
       if (!heard) return;
       const out = $("atc-result");
-      const reply = await post("/api/atc/say", { heard: heard });
-      if (reply.allowed) {
-        out.style.color = "#7dd3a0";
-        out.textContent = "[" + reply.intent + "] " + reply.text;
-        box.value = "";
-      } else {
-        out.style.color = "#ff8f7a";
-        out.textContent = "refused (" + reply.reason + "): " + (reply.detail || "");
+      send.disabled = true;
+      try {
+        const reply = await post("/api/atc/say", { heard: heard });
+        out.className = "caption " + (reply.allowed ? "sent" : "refused");
+        out.textContent = reply.allowed ? reply.text : (reply.detail || reply.reason);
+        if (reply.allowed && box.value.trim() === heard) box.value = "";
+      } catch (error) {
+        out.className = "caption refused";
+        out.textContent = error.message;
+      } finally {
+        send.disabled = false;
       }
       refresh();
     });
@@ -142,23 +190,28 @@
   if (radio) {
     radio.addEventListener("click", async () => {
       const list = $("radiotest");
+      const status = $("radio-status");
       list.replaceChildren();
-      const waiting = document.createElement("li");
-      waiting.textContent = "running...";
-      list.appendChild(waiting);
-
-      const report = await (await fetch("/api/admin/radiotest")).json();
-      list.replaceChildren();
-      for (const check of report.checks || []) {
-        const item = document.createElement("li");
-        item.className = check.status === "fail" ? "refused" : "sent";
-        item.textContent = check.status.toUpperCase() + "  " + check.name + ": " + check.detail;
-        list.appendChild(item);
-        if (check.remedy) {
-          const hint = document.createElement("li");
-          hint.textContent = "        " + check.remedy;
-          list.appendChild(hint);
+      status.textContent = "Running radio check…";
+      radio.disabled = true;
+      try {
+        const report = await read("/api/admin/radiotest");
+        status.textContent = report.passed ? "Radio check passed." : "Radio check completed. Review the findings.";
+        for (const check of report.checks || []) {
+          const item = document.createElement("li");
+          item.className = check.status === "fail" ? "refused" : "sent";
+          item.textContent = check.status.toUpperCase() + "  " + check.name + ": " + check.detail;
+          list.appendChild(item);
+          if (check.remedy) {
+            const hint = document.createElement("li");
+            hint.textContent = check.remedy;
+            list.appendChild(hint);
+          }
         }
+      } catch (error) {
+        status.textContent = "Radio check failed. " + error.message;
+      } finally {
+        radio.disabled = false;
       }
     });
   }
