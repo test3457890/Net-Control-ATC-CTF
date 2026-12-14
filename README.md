@@ -40,6 +40,12 @@ The launcher checks official `main`. Installing an update requires an explicit c
 
 A filed or accepted flight plan does not authorize movement. The public repository contains sample exercise answers. Keep competition-specific packs private.
 
+## Contributors
+
+- Brett Theuerkauf — project owner and lead developer
+- Caleb Smith — contributor and radio communications collaborator
+- Alexander Bieniek — contributor and UAS/drone communications collaborator
+
 For training and demonstration only.
 
 [Developer guide](docs/DEVELOPERS.md) · [Design notes](docs/DESIGN.md) · [Simulator setup](docs/SIMULATOR.md) · [Wiki](https://github.com/test3457890/Net-Control-ATC-CTF/wiki)
