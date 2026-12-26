@@ -18,8 +18,7 @@
 
 ## Remaining work
 
-- Push local branch `feature/cyber-resilience-role-exercise` to `origin` once remote push permissions are enabled (see Pull request link below).
-- Open a Draft pull request targeting `main` and record the resulting PR URL in this file.
+- Wait for GitHub Actions CI (`test`, `browser`, `windows-workstation`) on Draft PR `#14`.
 - External/human validation gates still open:
   - Browser screenshot capture / visual inspection (GitHub Actions `browser` job / Playwright Chromium) and 320px/390px mobile overflow verification.
   - Physical Windows launcher / installer check and simulator/headset checks where applicable.
@@ -55,7 +54,7 @@ Note: `README.md` was intentionally left untouched to avoid conflicting with ope
 
 ## Pull request link
 
-- Not yet created. `git push -u origin feature/cyber-resilience-role-exercise` returned `HTTP 403` (`Permission to test3457890/Net-Control-ATC-CTF.git denied to test3457890.`). Pushing requires attaching the repository to an Antigravity Project with write access enabled in the Antigravity for GitHub app.
+- Draft PR `#14`: https://github.com/test3457890/Net-Control-ATC-CTF/pull/14 (`feature/cyber-resilience-role-exercise` -> `main`)
 
 ## Tests performed and actual results
 
@@ -83,8 +82,5 @@ Note on initial test run: the first run of `tests/test_cyber_resilience.py` repo
 
 ## Exact next steps
 
-1. Attach `test3457890/Net-Control-ATC-CTF` to the Antigravity Project (and confirm Antigravity for GitHub app write access).
-2. Run `git push -u origin feature/cyber-resilience-role-exercise` from `/home/antigravity/Net-Control-ATC-CTF`.
-3. Create a Draft pull request targeting `main` (via `gh pr create --draft` or REST API fallback if GraphQL writes are restricted).
-4. Record the live Draft PR URL in this file, commit, and push the update.
-5. Wait for GitHub Actions CI (`test`, `browser`, `windows-workstation`) and human/instructor review before merging.
+1. Review GitHub Actions CI (`test`, `browser`, `windows-workstation`) on Draft PR `#14`.
+2. Complete qualified aviation instructor review and any applicable physical Windows / simulator checks before marking ready for review or merging.
