@@ -49,7 +49,7 @@
       <label for="scenario-admin-password">Administrator password to reset</label>
       <input type="password" id="scenario-admin-password" autocomplete="current-password" maxlength="256">
     </div>
-    <p id="scenario-state"></p>
+    <p id="scenario-state" role="status" aria-live="polite"></p>
     <p id="scenario-feedback" role="status"></p>
     <ol id="scenario-history"></ol>
   </section>
@@ -154,6 +154,23 @@
       <button class="btn" type="submit">Download event export</button>
     </form>
   </details>
+  {% if briefing %}
+  <details class="traffic">
+    <summary>Instructor briefing, rubric and after-action report</summary>
+    <p class="caption">{{ briefing.safety_notice }}</p>
+    <p class="caption"><strong>Focus.</strong> {{ briefing.focus }}</p>
+    <p class="caption"><strong>Escalation protocol.</strong> {{ briefing.escalation_protocol }}</p>
+    <ul>
+      {% for role in briefing.roles %}
+        <li><strong>{{ role.label }}:</strong> {{ role.objectives | join(' ') }}</li>
+      {% endfor %}
+    </ul>
+    <p class="controls">
+      <a class="btn link" href="{{ url_for('admin_after_action') }}">Open after-action report</a>
+      <a class="btn link" href="{{ url_for('api_admin_after_action', format='md') }}">Download Markdown report</a>
+    </p>
+  </details>
+  {% endif %}
   <details class="traffic">
     <summary>Workstation maintenance</summary>
     <p class="caption">At the workstation, open <strong>Administrator maintenance</strong> in the desktop launcher and confirm your local Administrator password.</p>

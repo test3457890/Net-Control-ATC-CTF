@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>After-action report | {{ report.event_name }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+{% include "workstation.html" %}
+<main id="workspace" class="panel" tabindex="-1">
+  <header class="rack">
+    <div>
+      <div class="engraved">Instructor review</div>
+      <h1 class="workspace-title">After-action report</h1>
+      <div class="sub">{{ report.event_name }} · {{ report.exercise }} · Run {{ report.run_id or 'unscoped' }}</div>
+    </div>
+    <div class="ident-block">
+      <div class="callsign">{{ report.scenario_status }}</div>
+      <div class="sub">Demo / synthetic only</div>
+    </div>
+  </header>
+
+  <div class="controls" role="group" aria-label="After-action actions">
+    <a class="btn link" href="{{ url_for('admin_portal') }}">Back to Administration</a>
+    <a class="btn link" href="{{ url_for('api_admin_after_action', run_id=report.run_id or none) }}">Download JSON report</a>
+    <a class="btn link" href="{{ url_for('api_admin_after_action', run_id=report.run_id or none, format='md') }}">Download Markdown report</a>
+  </div>
+
+  <section class="traffic" aria-label="Training boundary notice">
+    <h2 class="engraved">Training boundary</h2>
+    <p class="caption">{{ report.safety_notice }}</p>
+    <p class="caption">
+      Generated (UTC): {{ report.generated_at }} ·
+      Operational readiness claimed: {{ 'yes' if report.operational_readiness_claimed else 'no' }} ·
+      Qualified instructor review required: {{ 'yes' if report.qualified_instructor_review_required else 'no' }}
+    </p>
+  </section>
+
+  {% if report.available_run_ids %}
+  <form class="say" method="get" action="{{ url_for('admin_after_action') }}">
+    <label class="engraved" for="run-select">Recorded run</label>
+    <select id="run-select" name="run_id">
+      {% for rid in report.available_run_ids %}
+      <option value="{{ rid }}"{{ ' selected' if rid == report.run_id }}>{{ rid }}</option>
+      {% endfor %}
+      <option value="unscoped"{{ ' selected' if not report.run_id }}>Unscoped / self-paced</option>
+    </select>
+    <button class="btn" type="submit">Load run</button>
+  </form>
+  {% endif %}
+
+  <section class="traffic">
+    <h2 class="engraved">Instructor briefing</h2>
+    <p class="caption"><strong>Focus.</strong> {{ briefing.focus }}</p>
+    <p class="caption"><strong>Escalation protocol.</strong> {{ briefing.escalation_protocol }}</p>
+    <p class="caption"><strong>Known exercise gap.</strong> {{ briefing.gaps }}</p>
+  </section>
+
+  <section class="traffic">
+    <h2 class="engraved">Crew and role evaluations</h2>
+    {% if not report.crews %}
+      <p class="caption">No crew submissions are recorded for this run yet.</p>
+    {% else %}
+      {% for crew in report.crews %}
+        <h3>{{ crew.team }} — {{ crew.score }} pts ({{ crew.solved_count }}/{{ crew.total_challenges }} solved, {{ crew.incorrect_attempts }} incorrect)</h3>
+        <div class="table-scroll" role="region" aria-label="Role evaluation for {{ crew.team }}" tabindex="0">
+          <table class="plans audit-table">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Tasks solved</th>
+                <th>First-attempt</th>
+                <th>Incorrect</th>
+                <th>Evidence summary</th>
+                <th>Instructor follow-up</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for role_key in ('controller', 'technician', 'management') %}
+                {% set ev = crew.roles[role_key] %}
+                <tr>
+                  <td>{{ ev.label }}</td>
+                  <td>{{ ev.status.replace('_', ' ') }}</td>
+                  <td>{{ ev.tasks_solved }}/{{ ev.tasks_total }}</td>
+                  <td>{{ ev.first_attempt_solves }}</td>
+                  <td>{{ ev.incorrect_attempts }}</td>
+                  <td>{{ ev.evidence_summary }}</td>
+                  <td>{{ ev.instructor_follow_up }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+    {% endif %}
+  </section>
+
+  <section class="traffic">
+    <h2 class="engraved">Cue and audit evidence</h2>
+    {% if report.cue_log %}
+      <ol>
+        {% for item in report.cue_log %}
+          <li>{{ item.at }} — {{ item.detail }}</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="caption">No timed scenario cues have been released for this run.</p>
+    {% endif %}
+  </section>
+
+  <section class="traffic">
+    <h2 class="engraved">Debrief and recovery checklist</h2>
+    {% for role in report.debrief.roles %}
+      <h3>{{ role.label }}</h3>
+      <ul>
+        {% for q in role.questions %}
+          <li>{{ q }}</li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+    <h3>Recovery verification checklist</h3>
+    <ul>
+      {% for item in report.debrief.recovery_checklist %}
+        <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+</main>
+</body>
+</html>

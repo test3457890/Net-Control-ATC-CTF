@@ -16,6 +16,7 @@ class ExerciseTest(unittest.TestCase):
             "atc": ("n172sp", "hold position", "stop"),
             "flight-sim": ("parked", "engine fire", "stop", "stale"),
             "cyber-defense": ("verify", "stand a", "stale", "quarantine"),
+            "cyber-resilience": ("verify", "technician", "quarantined", "verified recovery"),
         }
         with TemporaryDirectory() as directory:
             databases = set()
@@ -46,7 +47,7 @@ class ExerciseTest(unittest.TestCase):
                         self.assertEqual(station.scoreboard.available_for("Other Crew"), cards[:1])
                     finally:
                         station.close()
-            self.assertEqual(len(databases), 3)
+            self.assertEqual(len(databases), 4)
 
     def test_named_exercises_require_demo_and_known_name(self):
         for mode in ("test", "live"):

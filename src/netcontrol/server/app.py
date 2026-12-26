@@ -32,7 +32,7 @@ from flask import (
 )
 
 from .. import auth as authmod
-from .. import audit, bands, modes
+from .. import audit, bands, modes, resilience
 from .. import flightplan as fp
 from ..ctf import scoring
 from ..net import messages as msg
@@ -339,7 +339,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         end_session()
         session["staff_token"] = staff_sessions.issue(result.role)
         store.log("auth_ok", f"{result.role} from {request.remote_addr}")
-        staff_pages = {url_for(endpoint) for endpoint in ("admin_portal", "admin_activity", "admin_competitors", "console")}
+        staff_pages = {url_for(endpoint) for endpoint in ("admin_portal", "admin_activity", "admin_competitors", "admin_after_action", "console")}
         if next_path not in staff_pages or (result.role == authmod.OPERATOR and next_path != url_for("console")):
             next_path = url_for("console")
         return redirect(next_path)
@@ -462,6 +462,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             open=scoreboard.open,
             result=None,
             scenario=scenario.snapshot() if scenario else None,
+            briefing=resilience.get_briefing(cfg.exercise) if cfg.exercise else None,
+            debrief=resilience.get_debrief(cfg.exercise) if cfg.exercise else None,
         )
 
     @app.post("/submit")
@@ -488,6 +490,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             open=scoreboard.open,
             result=result,
             scenario=scenario.snapshot() if scenario else None,
+            briefing=resilience.get_briefing(cfg.exercise) if cfg.exercise else None,
+            debrief=resilience.get_debrief(cfg.exercise) if cfg.exercise else None,
         )
 
     @app.post("/checkin")
@@ -666,7 +670,39 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             auth_failures=auth.failed_attempts() + crew_auth.failed_attempts(),
             scenario_enabled=scenario is not None,
             scenario_linked_available=bool(scenario and scenario.exercise == "flight-sim"),
+            briefing=resilience.get_briefing(cfg.exercise),
         )
+
+    @app.get("/admin/after-action")
+    @admin_only
+    def admin_after_action():
+        run_id = clean(request.args.get("run_id"), 24) if "run_id" in request.args else None
+        report = resilience.build_after_action_report(
+            cfg, store, scoreboard, scenario, run_id=run_id
+        )
+        return render_template(
+            "after_action.html",
+            report=report,
+            briefing=resilience.get_briefing(cfg.exercise),
+        )
+
+    @app.get("/api/admin/after-action")
+    @admin_only
+    def api_admin_after_action():
+        run_id = clean(request.args.get("run_id"), 24) if "run_id" in request.args else None
+        report = resilience.build_after_action_report(
+            cfg, store, scoreboard, scenario, run_id=run_id
+        )
+        if request.args.get("format") == "md":
+            safe_ex = "".join(c for c in report["exercise"] if c.isalnum() or c in "-_") or "custom"
+            safe_run = "".join(c for c in (report["run_id"] or "unscoped") if c.isalnum() or c in "-_") or "unscoped"
+            filename = f"after-action-{safe_ex}-{safe_run}.md"
+            return Response(
+                resilience.format_after_action_markdown(report),
+                mimetype="text/markdown; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+        return jsonify(report)
 
     @app.get("/admin/activity")
     @admin_only
