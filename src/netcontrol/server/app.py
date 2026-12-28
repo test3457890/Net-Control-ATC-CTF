@@ -509,10 +509,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     def clear_radio():
         """Nothing said in one run should be heard in the next."""
-        controller.clear_queue()
-        sink = demo_sink()
-        if sink:
-            sink.forget_clips()
+        controller.start_over()
 
     # ---------------------------------------------------------- participants
 

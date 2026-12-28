@@ -10,7 +10,7 @@ Local runs were on Linux with Python 3.13. The commit that holds this text is th
 
 | Command | `main` baseline | This branch |
 | --- | --- | --- |
-| `python -m pytest -q` | 655 passed, 3 skipped | 683 passed, 4 skipped |
+| `python -m pytest -q` | 655 passed, 3 skipped | 685 passed, 4 skipped |
 | `python tests/exercise_smoke.py` | 3 passed | 3 passed |
 | `python tests/pilot_demo_smoke.py` | 4 passed | 4 passed |
 | `node --check` on every file in `static/` | passed | passed |

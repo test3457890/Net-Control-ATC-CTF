@@ -239,6 +239,31 @@ def test_crews_can_play_demo_messages_and_lose_them_on_reset(station):
     assert list(station.cfg.transmissions_dir.glob("*.wav"))
 
 
+@pytest.mark.parametrize("refused", (False, True))
+def test_a_message_being_prepared_at_reset_stays_out_of_the_next_run(station, monkeypatch, refused):
+    crew, admin = clients(station)
+    station.controller.arm()
+    station.controller.tx.interlock.min_gap_s = 0  # the pause between messages is not under test
+    crew.post("/checkin", data={"team": "Alfa"})
+    synthesize = station.controller.tx.speaker.synthesize
+
+    def reset_meanwhile(text):
+        monkeypatch.setattr(station.controller.tx.speaker, "synthesize", synthesize)
+        assert admin.post("/api/scenario", json={"action": "reset", "admin_password": PASSWORD}).status_code == 200
+        station.controller.hold(refused)
+        return synthesize(text)
+
+    monkeypatch.setattr(station.controller.tx.speaker, "synthesize", reset_meanwhile)
+    station.controller._tick()
+    station.controller.hold(False)
+    assert crew.get("/api/audio").get_json()["clips"] == []
+    assert station.controller._deferred == []  # nor is it tried again later
+
+    crew.post("/checkin", data={"team": "Bravo"})
+    station.controller._tick()
+    assert [clip["label"] for clip in crew.get("/api/audio").get_json()["clips"]] == ["checkin-Bravo"]
+
+
 def test_playback_follows_competitor_sign_in(station):
     crew, admin = clients(station)
     admin.post("/admin/competitors", data={"team": "Alfa", "action": "create", "admin_password": PASSWORD})

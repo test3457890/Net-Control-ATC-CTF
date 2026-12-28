@@ -20,6 +20,7 @@ Notable software engineering changes are recorded here. Entries distinguish impl
 - Hints could be taken for locked tasks, on a closed net, or by a crew with no name.
 - An update that would not install could not be replaced by a newer one from the launcher.
 - Stopping the service with SIGTERM skipped the clean shutdown. A missing Tk or `tomlkit` gave a raw error.
+- A message being prepared when an instructor reset could appear in the next run.
 - The Communications page kept showing old readings after the sign-in expired.
 
 ### Upgrade notes

@@ -77,6 +77,8 @@ class FileSink(AudioSink):
         self._clips: deque[dict] = deque(maxlen=12)
         self._clip_count = 0
         self._clip_lock = threading.Lock()
+        self._forgotten = 0
+        self._message_from: int | None = None
 
     def _deliver(self, clip: Clip) -> None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%f")[:-3]
@@ -85,12 +87,14 @@ class FileSink(AudioSink):
         clip.write(path)
         self.files.append(path)
         with self._clip_lock:
-            self._clip_count += 1
-            self._clips.append({
-                "id": self._clip_count, "path": path, "label": self.label,
-                "seconds": round(clip.seconds, 1),
-                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            })
+            # Skip a message that was still being prepared when the run was reset.
+            if self._message_from in (None, self._forgotten):
+                self._clip_count += 1
+                self._clips.append({
+                    "id": self._clip_count, "path": path, "label": self.label,
+                    "seconds": round(clip.seconds, 1),
+                    "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                })
         if self.realtime:
             time.sleep(clip.seconds)
 
@@ -102,7 +106,13 @@ class FileSink(AudioSink):
     def forget_clips(self) -> None:
         """Stop offering earlier clips for playback. The files are kept."""
         with self._clip_lock:
+            self._forgotten += 1
             self._clips.clear()
+
+    def begin_message(self) -> None:
+        """Note that the next clip belongs to the current run."""
+        with self._clip_lock:
+            self._message_from = self._forgotten
 
 
 def _slug(text: str) -> str:
