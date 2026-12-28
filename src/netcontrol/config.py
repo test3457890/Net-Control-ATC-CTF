@@ -342,6 +342,7 @@ EXERCISE_TITLES = {
     "atc": "Cedar Ground ATC",
     "flight-sim": "Cedar Ground Simulator",
     "cyber-defense": "Cedar Ground Cyber Defense",
+    "cyber-resilience": "Cedar Ground Cyber Resilience",
 }
 
 PTT_BACKENDS = {"null", "vox", "serial_rts", "serial_dtr", "cm108", "gpio"}
@@ -457,7 +458,7 @@ def _validate(cfg: Config) -> None:
         raise ConfigError(str(exc)) from exc
     cfg.mode = mode.name
     if cfg.exercise and cfg.exercise not in EXERCISE_TITLES:
-        raise ConfigError("exercise should be atc, flight-sim, or cyber-defense.")
+        raise ConfigError("exercise should be atc, flight-sim, cyber-defense, or cyber-resilience.")
     if cfg.exercise and mode.name != modes.DEMO:
         raise ConfigError("Built-in exercises require Demo mode.")
 

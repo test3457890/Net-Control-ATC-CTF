@@ -18,7 +18,7 @@
   {% if scenario %}
   <section class="box" id="scenario-display" data-team="{{ team }}">
     <h2 class="legend">Exercise cues</h2>
-    <p id="scenario-state"></p>
+    <p id="scenario-state" role="status" aria-live="polite"></p>
     <ol id="scenario-history" aria-live="polite"></ol>
     <p id="scenario-signal" class="scenario-signal" hidden></p>
   </section>
@@ -78,6 +78,29 @@
         {% endfor %}
       </ul>
     </section>
+  {% endif %}
+
+  {% if briefing and debrief %}
+  <details class="box">
+    <summary class="legend">Role briefing and participant debrief</summary>
+    <p class="caption">{{ briefing.safety_notice }}</p>
+    <h3>Designated training roles</h3>
+    <ul>
+      {% for role in briefing.roles %}
+        <li><strong>{{ role.label }}:</strong> {{ role.objectives | join(' ') }}</li>
+      {% endfor %}
+    </ul>
+    <p class="caption"><strong>Escalation protocol.</strong> {{ briefing.escalation_protocol }}</p>
+    <h3>Post-run debrief questions</h3>
+    {% for role in debrief.roles %}
+      <h4>{{ role.label }}</h4>
+      <ul>
+        {% for q in role.questions %}
+          <li>{{ q }}</li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  </details>
   {% endif %}
 
   <footer><a href="/scoreboard">Standings</a></footer>

@@ -36,6 +36,12 @@ PACKS = {
         Cue("cyber-disruption", 30, "Training feed paused", "The fictional dashboard is showing its last known sample."),
         Cue("cyber-recovery", 35, "Recovery report arrived", "Verify the fictional recovery report against independent evidence."),
     ),
+    "cyber-resilience": (
+        Cue("resilience-recognize", 0, "Conflicting strip overlay", "Compare the fictional digital strip overlay against the independent paper strip and voice log."),
+        Cue("resilience-escalate", 25, "Persistent display discrepancy", "Escalate the unverified display state to the designated technical training role while maintaining manual control."),
+        Cue("resilience-diagnose", 30, "Relay sequence mismatch", "Review the fictional diagnostic sequence and checksum card before trusting feed updates."),
+        Cue("resilience-recover", 35, "Dual-role recovery check", "Confirm independent paper log and restored synthetic feed match before leaving manual fallback."),
+    ),
 }
 
 
