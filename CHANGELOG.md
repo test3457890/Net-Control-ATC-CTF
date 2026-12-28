@@ -2,6 +2,30 @@
 
 Notable software engineering changes are recorded here. Entries distinguish implemented local Demo capabilities from external validation gates.
 
+## Unreleased — `feature/hardware-free-rehearsal`
+
+### Added
+- Simulated radio on the crew page (Demo only): play what net control said, with **Say again** for each task.
+- Progress, hints with their cost shown first, and a remembered team name on the crew page.
+- Password-protected reset for the self-paced communications challenge. Each run has its own scores and earlier runs are kept.
+- Exercise selection in the launcher, under **Administrator maintenance**.
+- Synthetic replay for Demo mode (`[simulator] backend = "replay"`), always labelled as synthetic, with a `dropout` scenario for rehearsing stale data.
+- Built-in Windows speech, so a fresh Windows install talks without extra packages.
+- `tests/test_rehearsal.py` and `tests/browser_rehearsal.py`, both run in CI.
+
+### Fixed
+- The X-Plane adapter failed to start yet reported itself connected. It now starts, reports `waiting` until data arrives, and asks again when the feed goes quiet.
+- Check In could not be solved as instructed because its task was never spoken. Net Discipline did not give enough to derive its answer.
+- The transmit duty-cycle limit silently dropped spoken tasks in Demo mode, where there is no transmitter. Test and Live keep the limit.
+- Hints could be taken for locked tasks, on a closed net, or by a crew with no name.
+- An update that would not install could not be replaced by a newer one from the launcher.
+- Stopping the service with SIGTERM skipped the clean shutdown. A missing Tk or `tomlkit` gave a raw error.
+- The Communications page kept showing old readings after the sign-in expired.
+
+### Upgrade notes
+- Updates do not change your `config/challenges.yaml`. Compare it with `config/challenges.example.yaml` to pick up the corrected Net Discipline prompt.
+- Points, dependencies and the 950-point maximum are unchanged.
+
 ## Unreleased — `feature/cyber-resilience-role-exercise`
 
 ### Added

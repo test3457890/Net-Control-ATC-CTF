@@ -7,6 +7,8 @@ import secrets
 import threading
 import time
 
+from .simulator import SOURCE_NONE
+
 
 @dataclass(frozen=True)
 class Cue:
@@ -78,6 +80,8 @@ class ScenarioRun:
                 if source == "simulator":
                     if self.exercise != "flight-sim":
                         raise ValueError("Simulator timing is available for the flight exercise.")
+                    if getattr(self.simulator, "source", "") == SOURCE_NONE:
+                        raise ValueError("No simulator is connected. Choose Timed rehearsal.")
                     if self._on_ground() is not True:
                         raise ValueError("Start when fresh simulator telemetry reports parked or on the ground.")
                 self.source = source
@@ -100,6 +104,10 @@ class ScenarioRun:
 
     def _on_ground(self):
         return self.simulator.fresh_on_ground()
+
+    def _telemetry(self):
+        health = getattr(self.simulator, "health", None)
+        return health()["label"] if self.source == "simulator" and health else ""
 
     def tick(self):
         with self.lock:
@@ -145,6 +153,8 @@ class ScenarioRun:
             return {
                 "status": self.status, "source": self.source, "run_id": self.run_id,
                 "elapsed": int(self.elapsed), "waiting": self.waiting,
+                "telemetry": self._telemetry(),
+                "total_cues": len(self.cues),
                 "cues": [
                     {"title": cue.title, "message": cue.message, "signal": cue.signal}
                     for cue in self.released

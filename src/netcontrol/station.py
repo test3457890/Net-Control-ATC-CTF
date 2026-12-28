@@ -175,17 +175,17 @@ def build_listener(cfg, controller, atc, simulator, store, scenario=None) -> Lis
         if scenario and scenario.radio_unavailable():
             return
         state = simulator.current()
-        reply = atc.respond(
-            text,
-            {
-                "runway": cfg.atc.default_runway,
+        context = {"runway": cfg.atc.default_runway}
+        # A stale or absent feed says nothing about where the aircraft is now.
+        if simulator.health()["status"] == sim_mod.CONNECTED:
+            context.update({
                 "phase": state.phase(),
                 "altitude_ft": state.altitude_ft,
                 "heading_deg": state.heading_deg,
                 "groundspeed_kt": state.groundspeed_kt,
                 "on_ground": state.on_ground,
-            },
-        )
+            })
+        reply = atc.respond(text, context)
         if reply.allowed:
             from .net import messages as msg
 

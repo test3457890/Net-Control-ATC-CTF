@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import threading
 import time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -70,6 +72,11 @@ class FileSink(AudioSink):
         self.directory.mkdir(parents=True, exist_ok=True)
         self.files: list[Path] = []
         self.label = ""
+        # What a Demo crew can play back. Numbered rather than named, so a
+        # browser never supplies a path.
+        self._clips: deque[dict] = deque(maxlen=12)
+        self._clip_count = 0
+        self._clip_lock = threading.Lock()
 
     def _deliver(self, clip: Clip) -> None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%f")[:-3]
@@ -77,8 +84,25 @@ class FileSink(AudioSink):
         path = self.directory / f"{stamp}{suffix}.wav"
         clip.write(path)
         self.files.append(path)
+        with self._clip_lock:
+            self._clip_count += 1
+            self._clips.append({
+                "id": self._clip_count, "path": path, "label": self.label,
+                "seconds": round(clip.seconds, 1),
+                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            })
         if self.realtime:
             time.sleep(clip.seconds)
+
+    def clips(self) -> list[dict]:
+        """Recent transmissions, oldest first."""
+        with self._clip_lock:
+            return list(self._clips)
+
+    def forget_clips(self) -> None:
+        """Stop offering earlier clips for playback. The files are kept."""
+        with self._clip_lock:
+            self._clips.clear()
 
 
 def _slug(text: str) -> str:

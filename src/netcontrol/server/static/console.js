@@ -4,12 +4,25 @@
   const $ = (id) => document.getElementById(id);
   let held = false;
 
+  function report(text) {
+    if ($("console-feedback").textContent !== text) $("console-feedback").textContent = text;
+  }
+
   async function post(path, body) {
-    await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body || {}),
-    });
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      const data = await response.json();
+      if (response.status === 403) report("Your sign-in has expired. Reload this page to sign in again.");
+      else if (!response.ok) report(data.error || "The station could not complete that action.");
+      else if (data.queued === false) report("The message queue is full. Nothing was added.");
+      else report("");
+    } catch (e) {
+      report("The station did not respond. Nothing was changed.");
+    }
     refresh();
   }
 
@@ -64,7 +77,13 @@
       $("lamp-caption").textContent = "console lost contact with the station";
       return;
     }
-    if (state.error) return;
+    if (state.error) {
+      // Leaving the last reading on screen would look like a working console.
+      $("lamp").className = "lamp";
+      $("lamp-caption").textContent = "signed out";
+      report("Your sign-in has expired. Reload this page to sign in again.");
+      return;
+    }
 
     $("lamp").className = "lamp" + (state.keyed ? " on" : "");
     $("lamp-caption").textContent = caption(state);
@@ -96,7 +115,7 @@
       item.className = r.sent ? "sent" : "refused";
       const mark = r.sent ? "SENT" : "REF ";
       const why = r.sent ? r.seconds + " s" : r.refused_reason;
-      item.textContent = mark + "  " + why + "  |  " + (r.text || "").slice(0, 90);
+      item.textContent = mark + "  " + why + "  |  " + (r.text || "");
       list.appendChild(item);
     }
   }

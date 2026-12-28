@@ -10,7 +10,6 @@ import argparse
 import shutil
 import sys
 import time
-import time
 from pathlib import Path
 
 from . import __version__, auth, bands, compliance, integrity, modes, radiotest
@@ -640,12 +639,16 @@ def _serve(args, cfg, activity) -> int:
     print(_color("  Record these. See docs/SECURITY.md.", DIM))
     print()
 
-    # Interactive console shutdown uses the same close path.
+    # Interactive console shutdown, and a service manager's stop, use the same
+    # close path.
     import signal
-    if hasattr(signal, "SIGBREAK"):
-        def break_handler(signum, frame):
-            raise KeyboardInterrupt
-        signal.signal(signal.SIGBREAK, break_handler)
+
+    def break_handler(signum, frame):
+        raise KeyboardInterrupt
+
+    for name in ("SIGBREAK", "SIGTERM"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), break_handler)
     try:
         if getattr(args, "desktop_demo", False):
             import threading

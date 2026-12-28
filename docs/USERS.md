@@ -23,6 +23,18 @@ One form. Put in your team name, pick the task, type your answer, file it.
 - Some tasks are marked **read on the air**. Those come over the radio.
 - **Standings** are on a separate page and refresh themselves.
 
+- **Progress** shows your score, and which tasks are complete, open or locked.
+- **Say again** asks net control to repeat a task. You can ask every ten seconds.
+- **Show hint** tells you the cost first. The points come off your score once.
+- A crew may file six answers a minute.
+
+## No radio? Use the simulated one
+
+In a Demo session, messages appear under **Simulated radio** a few seconds after
+they are sent. Press play. Everything net control says is there, including
+messages to other teams, just as it would be on a real channel. If the page says
+the simulated radio is off, tell your instructor.
+
 ## Listening
 
 The station reads things twice. It will say something, then say "I say again" and

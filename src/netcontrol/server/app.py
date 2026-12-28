@@ -15,6 +15,8 @@ import os
 import secrets
 import sqlite3
 import stat
+import threading
+import time
 from datetime import timedelta
 from pathlib import Path
 
@@ -27,6 +29,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
@@ -35,7 +38,10 @@ from .. import auth as authmod
 from .. import audit, bands, modes, resilience
 from .. import flightplan as fp
 from ..ctf import scoring
+from ..ctf.store import RUN_KEY
 from ..net import messages as msg
+from ..radio.audio import FileSink
+from ..simulator import CONNECTED
 
 ROLE_KEY = "netcontrol_role"
 
@@ -102,6 +108,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                activity=None) -> Flask:
     app = Flask(__name__)
     scenario = scoreboard.scenario
+    repeated_at: dict[str, float] = {}
+    repeat_lock = threading.Lock()
     journal = activity if activity is not None else audit.Journal(cfg.data_path)
 
     @app.get("/favicon.ico")
@@ -369,12 +377,17 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
 
     def crew_name(request_data):
         team = competitor_team()
-        supplied = clean(request_data.get("team"), MAX_TEAM)
+        # A name shaped like a stored run key would score into that run.
+        supplied = RUN_KEY.sub("", clean(request_data.get("team"), MAX_TEAM)).strip()
         if team and supplied and supplied != team:
             g.audit_action = "team selection refused"
             g.audit_subject = supplied if store.competitor_credentials(supplied) else "unknown team"
             g.audit_denial = True
-        return team or supplied
+        if supplied and request.method == "POST":
+            # Only a convenience, so the name survives moving between pages.
+            session["guest_team"] = supplied
+        remembered = session.get("guest_team", "") if request.method == "GET" else ""
+        return team or supplied or remembered
 
     @app.before_request
     def capture_actor():
@@ -446,25 +459,89 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         response.headers.setdefault("Cache-Control", "no-store")
         return response
 
+    # ------------------------------------------------------- simulated radio
+    #
+    # In Demo mode the station writes each transmission to a file. A crew with
+    # no radio hears the net by playing those files here. Test and Live crews
+    # have a radio, so nothing is offered to them.
+
+    def demo_sink():
+        sink = getattr(getattr(controller, "tx", None), "sink", None)
+        return sink if isinstance(sink, FileSink) and not cfg.mode_spec.may_key else None
+
+    def radio_notice() -> str:
+        interlock = controller.tx.interlock
+        if demo_sink() is None:
+            return "Audio playback is turned off for this station. Your instructor will read the messages aloud."
+        if interlock.stopped or not interlock.armed:
+            return ("The simulated radio is off. Ask your instructor to select Arm transmitter in "
+                    "Communications, then use Say again on your task.")
+        if interlock.held:
+            return "The net is on hold. New messages will play when the instructor releases it."
+        if controller.tx.speaker.name == "tone":
+            return ("The station has no speech engine, so messages play as tones. "
+                    "Your instructor will read them aloud.")
+        return ""
+
+    @app.get("/api/audio")
+    @crew_access
+    def api_audio():
+        sink = demo_sink()
+        return jsonify(
+            notice="" if cfg.mode_spec.may_key else radio_notice(),
+            clips=[{key: clip[key] for key in ("id", "label", "seconds", "at")}
+                   for clip in (sink.clips() if sink else [])],
+        )
+
+    @app.get("/audio/<int:clip_id>.wav")
+    @crew_access
+    def audio_clip(clip_id):
+        sink = demo_sink()
+        for clip in sink.clips() if sink else []:
+            if clip["id"] == clip_id and clip["path"].is_file():
+                return send_file(clip["path"].resolve(), mimetype="audio/wav", conditional=True)
+        return "That message is no longer available.", 404
+
+    def speak_open_tasks(team):
+        for challenge in scoreboard.available_for(team) if scoreboard.open else []:
+            if challenge.on_the_air:
+                controller.announce(msg.unlocked(team, challenge.title, challenge.radio_prompt))
+
+    def clear_radio():
+        """Nothing said in one run should be heard in the next."""
+        controller.clear_queue()
+        sink = demo_sink()
+        if sink:
+            sink.forget_clips()
+
     # ---------------------------------------------------------- participants
 
-    @app.get("/")
-    @crew_access
-    def form():
-        team = crew_name(request.args)
+    def crew_page(team, result=None):
         available = scoreboard.available_for(team)
         return render_template(
             "form.html",
             event=cfg.server.event_name,
             team=team,
             challenges=available,
+            board=scoreboard.board_for(team) if team else [],
+            hints={c.id: scoreboard.hints_for(team, c) for c in available} if team else {},
+            progress=scoreboard.progress(team),
+            run_id=scoreboard.run_id,
             frequency=cfg.frequency_label,
             open=scoreboard.open,
-            result=None,
+            result=result,
+            simulated_radio=not cfg.mode_spec.may_key,
+            radio_notice="" if cfg.mode_spec.may_key else radio_notice(),
             scenario=scenario.snapshot() if scenario else None,
             briefing=resilience.get_briefing(cfg.exercise) if cfg.exercise else None,
             debrief=resilience.get_debrief(cfg.exercise) if cfg.exercise else None,
         )
+
+    @app.get("/")
+    @crew_access
+    def form():
+        team = crew_name(request.args)
+        return crew_page(team)
 
     @app.post("/submit")
     @crew_access
@@ -473,35 +550,46 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         challenge_id = clean(request.form.get("challenge"), 64)
         answer = clean(request.form.get("answer"), MAX_ANSWER)
 
-        run_id = clean(request.form.get("run_id"), 24) if scenario else None
+        run_id = clean(request.form.get("run_id"), 24) if scenario or "run_id" in request.form else None
         result = scoreboard.submit(team, challenge_id, answer, run_id=run_id)
         controller.announce_all(msg.for_result(result))
 
         if wants_json():
             return jsonify(result.as_dict())
 
-        available = scoreboard.available_for(team) if team else []
-        return render_template(
-            "form.html",
-            event=cfg.server.event_name,
-            team=team,
-            challenges=available,
-            frequency=cfg.frequency_label,
-            open=scoreboard.open,
-            result=result,
-            scenario=scenario.snapshot() if scenario else None,
-            briefing=resilience.get_briefing(cfg.exercise) if cfg.exercise else None,
-            debrief=resilience.get_debrief(cfg.exercise) if cfg.exercise else None,
-        )
+        return crew_page(team, result)
 
     @app.post("/checkin")
     @crew_access
     def checkin():
         team = crew_name(request.form)
         if team:
-            store.ensure_team(team)
+            scoreboard.check_in(team)
             controller.announce(msg.check_in(team))
+            speak_open_tasks(team)
         return redirect(url_for("form", team=team))
+
+    @app.post("/say-again")
+    @crew_access
+    def say_again():
+        payload = request.get_json(silent=True) or request.form
+        team = crew_name(payload)
+        challenge_id = clean(payload.get("challenge"), 64)
+        challenge = next((c for c in scoreboard.available_for(team)
+                          if c.id == challenge_id and c.on_the_air), None) if team else None
+        if challenge is None or not scoreboard.open:
+            return jsonify(error="That task has nothing to repeat right now."), 409
+        now = time.monotonic()
+        with repeat_lock:
+            wait = 10 - (now - repeated_at.get(team, float("-inf")))
+            if wait > 0:
+                return jsonify(error=f"Stand by. Ask again in {int(wait) + 1} seconds."), 429
+            if len(repeated_at) > 500:
+                repeated_at.clear()
+            repeated_at[team] = now
+        if not controller.announce(msg.say_again(team, challenge.title, challenge.radio_prompt)):
+            return jsonify(error="Net control is busy. Try again shortly."), 503
+        return jsonify(queued=True)
 
     @app.post("/hint")
     @crew_access
@@ -514,7 +602,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         except (TypeError, ValueError):
             index = 0
 
-        run_id = clean(payload.get("run_id"), 24) if scenario else None
+        run_id = clean(payload.get("run_id"), 24) if scenario or "run_id" in payload else None
         granted, text, cost = scoreboard.take_hint(team, challenge_id, index, run_id=run_id)
         if granted:
             challenge = scoreboard.challenges.require(challenge_id)
@@ -539,6 +627,7 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                 "team": team,
                 "open": scoreboard.open,
                 "board": scoreboard.board_for(team),
+                "progress": scoreboard.progress(team),
                 "scenario": scenario.snapshot() if scenario else None,
                 "standings": [
                     {"team": n, "score": s} for n, s in scoreboard.standings()
@@ -669,6 +758,9 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
             integrity=bands.integrity_report(),
             auth_failures=auth.failed_attempts() + crew_auth.failed_attempts(),
             scenario_enabled=scenario is not None,
+            practice_run=scoreboard.practice_run,
+            tasks=len(scoreboard.challenges),
+            points=scoreboard.challenges.total_points(),
             scenario_linked_available=bool(scenario and scenario.exercise == "flight-sim"),
             briefing=resilience.get_briefing(cfg.exercise),
         )
@@ -730,12 +822,12 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
     @app.post("/api/scenario")
     @console_only
     def api_scenario_command():
-        if scenario is None:
-            return jsonify({"error": "This station has no automatic exercise."}), 404
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
             return jsonify({"error": "Send an exercise action."}), 400
         action = clean(payload.get("action"), 16)
+        if scenario is None and action != "reset":
+            return jsonify({"error": "This station has no automatic exercise."}), 404
         if action == "reset":
             if not has_role(authmod.ADMIN):
                 return jsonify(error="Only an Administrator can reset the rehearsal."), 403
@@ -743,9 +835,14 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
                 error, status = denied
                 return jsonify(error=error), status
         try:
-            state = scoreboard.scenario_command(action, clean(payload.get("source", "rehearsal"), 16))
+            if scenario is None:
+                state = {"status": "self-paced", "run_id": scoreboard.reset_practice()}
+            else:
+                state = scoreboard.scenario_command(action, clean(payload.get("source", "rehearsal"), 16))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 409
+        if action == "reset":
+            clear_radio()
         store.log("scenario_" + action, state["run_id"])
         g.audit_action = f"exercise {action}"
         return jsonify(state)
@@ -971,7 +1068,8 @@ def create_app(cfg, controller, scoreboard, store, authenticator=None,
         heard = clean((request.get_json(silent=True) or request.form).get("heard"), 200)
         state = simulator.current() if simulator else None
         context = {"runway": cfg.atc.default_runway}
-        if state is not None:
+        # A stale or absent feed says nothing about where the aircraft is now.
+        if state is not None and simulator.health()["status"] == CONNECTED:
             context.update(
                 {"phase": state.phase(), "altitude_ft": state.altitude_ft,
                  "heading_deg": state.heading_deg,

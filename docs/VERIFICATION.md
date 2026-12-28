@@ -13,9 +13,10 @@ git rev-parse HEAD
 python -m pip install -e ./src pytest
 python -m pytest -q
 python -m pytest -q tests/exercise_smoke.py tests/pilot_demo_smoke.py
-node --check src/netcontrol/server/static/scenario.js
-node --check src/netcontrol/server/static/channel.js
-node --check src/netcontrol/server/static/workstation.js
+for script in src/netcontrol/server/static/*.js; do node --check "$script"; done
+python -m pip install playwright && python -m playwright install chromium
+python scripts/capture_screenshots.py    # rewrites docs/screenshots
+python tests/browser_rehearsal.py        # the 950-point challenge, reset and replayed three times
 ```
 
 Report exact commands and results. Open the GitHub Actions run for the tested commit and verify the Linux, browser and hosted Windows jobs. CI on an older SHA is historical evidence. Test a fresh setup using [Start Here](../START_HERE.md). Use a fresh data directory and disposable Demo credentials. Keep credentials, local addresses and real participant data out of the report.
@@ -24,8 +25,10 @@ Report exact commands and results. Open the GitHub Actions run for the tested co
 
 | Area | What to verify |
 | --- | --- |
-| Exercise selection | Each of `atc`, `flight-sim` and `cyber-defense` loads its own cards, titles and score directory. Named exercises require Demo mode. The custom challenge file and self-paced options still work. |
+| Exercise selection | Each of `atc`, `flight-sim`, `cyber-defense` and `cyber-resilience` loads its own cards, titles and score directory. Named exercises require Demo mode. The custom challenge file and self-paced options still work. |
 | Operator and crew flow | Start, pause, resume, stop and reset from the admin page. Only a signed-in operator or admin can change the run. A crew sees cues as they arrive. Scoring requires the released cue and the prior tasks. A stale form from a previous run cannot score in the new run. Reuse the crew name after reset and confirm it starts at zero. |
+| Communications challenge | With `exercise = ""`, solve all eight tasks from the crew page alone: 950 points before hint costs. Play the spoken tasks, use **Say again**, then reset with the administrator password three times. Each run must start at zero with only the starting tasks open, and earlier runs must stay in the database. |
+| Data labels | Confirm the Administration page tells apart no simulator, a waiting adapter, synthetic replay, stale data and a live feed. Synthetic data must never carry a live label. |
 | ATC | In the standalone walkthrough, try a garbled or ambiguous callsign, a correction, a partial hold readback and a valid readback. In the timed exercise, confirm the tower light cue appears and simulated radio loss silences automated ATC replies. A filed or accepted plan must never be treated as an automatic movement clearance. |
 | Simulator timing | Verify using the supplied tests and simulated state that a fresh ground sample is required to start linked timing. The fire cue waits for airborne state and the tower cue waits for ground state. Prove stale or missing ground data freezes cue timing even if other fields are still updating. Verify that exercise cues leave the simulator telemetry and cockpit controls separate. |
 | Cyber-defense cues | Confirm all conflicting voice and dashboard cues are fictional application fixtures. Check that the crew can use independent evidence to verify and score the exercise. |

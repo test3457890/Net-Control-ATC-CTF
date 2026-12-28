@@ -226,7 +226,7 @@ def _split_team_key(name: str) -> tuple[str, str]:
     return "", name
 
 
-def _resolve_target_run(store, scenario, requested_run_id: str | None) -> tuple[str, list[str]]:
+def _resolve_target_run(store, scenario, requested_run_id: str | None, practice_run: str = "") -> tuple[str, list[str]]:
     """Identify the run_id to report on and all known run_ids in the database."""
     known_runs: list[str] = []
     seen: set[str] = set()
@@ -258,7 +258,7 @@ def _resolve_target_run(store, scenario, requested_run_id: str | None) -> tuple[
             return known_runs[-1], known_runs
         return "", known_runs
 
-    return "", known_runs
+    return practice_run, known_runs
 
 
 def _evaluate_role(
@@ -337,7 +337,9 @@ def build_after_action_report(
     run_id: str | None = None,
 ) -> dict[str, Any]:
     """Build an evidence-based, spoiler-free after-action report."""
-    target_run, known_runs = _resolve_target_run(store, scenario, run_id)
+    target_run, known_runs = _resolve_target_run(
+        store, scenario, run_id, scoreboard.practice_run
+    )
     prefix = f"@{target_run}/" if target_run else ""
 
     challenges = list(scoreboard.challenges)
@@ -410,6 +412,7 @@ def build_after_action_report(
 
     snap = scenario.snapshot() if scenario is not None else None
     scenario_status = snap["status"] if snap and snap.get("run_id") == target_run else (
+        "self-paced" if scenario is None and target_run == scoreboard.practice_run else
         "historical" if target_run else (snap["status"] if snap else "self-paced")
     )
     elapsed_s = int(snap["elapsed"]) if snap and snap.get("run_id") == target_run else None

@@ -1,6 +1,9 @@
 # Running an event
 
-For the three built-in Demo exercises, use the
+For a session with no hardware, follow [Start Here](../START_HERE.md). The rest of
+this page is mostly about events that use a real radio.
+
+For the four built-in Demo exercises, use the
 [team start-up and acceptance guide](ATC-CTF-Team-Build-Plan.md). These runs use
 the Automatic exercise controls and the crew page cue display.
 
@@ -117,6 +120,7 @@ reason: not armed, on hold, transmit disabled in the station file, or emergency
 stop latched. The traffic list shows refusals with a reason beside each one.
 
 **Everything is refused with "duty_cycle".** The station has been talking too much.
+This limit applies in Test and Live only, because Demo has no transmitter to protect.
 Wait, or raise `transmit.duty_max_ratio` if the channel and the radio can take it.
 Consider whether the event is announcing too much.
 
@@ -135,6 +139,10 @@ the console names which pattern matched.
 **Speech has stopped working.** Check `netcontrol doctor`. If the engine has gone
 away, the station keeps running and refuses transmissions with "speech_failed"
 rather than keying up silently.
+
+**A crew missed a task that is read on the air.** Anything sent before the station
+was armed is dropped, not saved. Arm it, then have the crew select **Say again** on
+the task, or check in again to hear every open task.
 
 ## After the event
 

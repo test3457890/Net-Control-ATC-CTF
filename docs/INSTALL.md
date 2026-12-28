@@ -32,7 +32,7 @@ Everything else is optional and depends on the hardware you actually have:
 
 | You want | Install |
 | --- | --- |
-| Intelligible speech | `espeak-ng` or `piper` from your package manager |
+| Intelligible speech | Linux: `espeak-ng` or `piper` from your package manager. Windows and macOS: built in |
 | Serial keying | `pip install pyserial` |
 | A real sound card | `pip install sounddevice`, plus PortAudio |
 | Raspberry Pi keying | `pip install gpiozero` |
@@ -185,7 +185,7 @@ Add to PATH ticked.
 **`No module named netcontrol`.** The virtual environment is not active, or the
 install step failed. Activate it and re-run the bootstrap.
 
-**Only the tone backend is available.** No speech engine is installed. Install
+**Only the tone backend is available.** No speech engine was found. On Linux, install
 `espeak-ng`. The program works either way, it just beeps.
 
 **Permission denied on `/dev/hidraw2` or `/dev/ttyUSB0`.** A udev rule is missing.

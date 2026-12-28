@@ -36,7 +36,7 @@
     <label for="scenario-source">Cue timing</label>
     <select id="scenario-source">
       <option value="rehearsal">Timed rehearsal</option>
-      {% if scenario_linked_available %}<option value="simulator">Simulator phase and timing</option>{% endif %}
+      {% if scenario_linked_available %}<option value="simulator">Simulator phase and timing{{ ' (synthetic replay)' if cfg.simulator.backend == 'replay' }}</option>{% endif %}
     </select>
     <div id="scenario-controls">
       <button class="btn" data-scenario-action="start">Start</button>
@@ -54,6 +54,23 @@
     <ol id="scenario-history"></ol>
   </section>
   <script src="{{ url_for('static', filename='scenario.js') }}" defer></script>
+  {% endif %}
+
+  {% if not scenario_enabled %}
+  <section class="traffic">
+    <h2 class="engraved">Self-paced exercise</h2>
+    <p>{{ tasks }} tasks, {{ points }} points. Crews work through it at their own speed, so there is nothing to start.</p>
+    <ol>
+      <li>Open <a href="/console">Communications</a> and select <strong>Arm transmitter</strong>.{% if not mode.may_key %} In Demo mode this only turns on the simulated radio.{% endif %}</li>
+      <li>Have each crew open <a href="/">Crew messages</a> and check in.</li>
+      <li>Follow scores on <a href="/scoreboard">Standings</a>.</li>
+    </ol>
+    <p class="caption">Reset starts every crew at zero for the next session. Earlier scores stay in the after-action report.</p>
+    <label for="practice-admin-password">Administrator password to reset</label>
+    <input type="password" id="practice-admin-password" autocomplete="current-password" maxlength="256">
+    <button id="practice-reset" class="btn">Reset scores</button>
+    <p id="practice-feedback" class="caption" role="status"></p>
+  </section>
   {% endif %}
 
   <div class="display">
@@ -113,6 +130,7 @@
     <div class="row"><span class="engraved">Vocabulary</span><span id="atc-vocab" class="value">--</span></div>
     <div class="row"><span class="engraved">Replies</span><span id="atc-replies" class="value">--</span></div>
     <div class="row"><span class="engraved">Refusals</span><span id="atc-refusals" class="value">--</span></div>
+    <p id="sim-label" class="sim-label" role="status">Checking simulator status&hellip;</p>
     <div class="row"><span class="engraved">Simulator</span><span id="sim-status" class="value">--</span></div>
     <div class="row"><span class="engraved">Aircraft</span><span id="sim-state" class="value">--</span></div>
     <div class="say">

@@ -7,11 +7,16 @@ worth more than the schema.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+#: Teams are stored as @<run id>/<name> inside a run, so a reset starts everyone
+#: at zero while the earlier run stays in the database.
+RUN_KEY = re.compile(r"^@[0-9a-f]{16}/")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS teams (
@@ -60,6 +65,10 @@ CREATE TABLE IF NOT EXISTS transmissions (
     reason      TEXT NOT NULL DEFAULT '',
     detail      TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS settings (
+    name        TEXT PRIMARY KEY,
+    value       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     at          TEXT NOT NULL,
@@ -95,6 +104,20 @@ class Store:
     def close(self) -> None:
         with self._lock:
             self.db.close()
+
+    # -------------------------------------------------------------- settings
+
+    def setting(self, name: str) -> str:
+        with self._lock:
+            row = self.db.execute("SELECT value FROM settings WHERE name = ?", (name,)).fetchone()
+        return row["value"] if row else ""
+
+    def set_setting(self, name: str, value: str) -> None:
+        with self._lock, self.db:
+            self.db.execute(
+                "INSERT INTO settings (name, value) VALUES (?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET value = excluded.value", (name, value),
+            )
 
     # ----------------------------------------------------------------- teams
 
@@ -176,11 +199,12 @@ class Store:
 
     def anyone_solved(self, challenge: str, team_prefix: str = "") -> bool:
         with self._lock:
-            row = self.db.execute(
-                "SELECT 1 FROM solves WHERE challenge = ? AND substr(team, 1, ?) = ? LIMIT 1",
+            rows = self.db.execute(
+                "SELECT team FROM solves WHERE challenge = ? AND substr(team, 1, ?) = ?",
                 (challenge, len(team_prefix), team_prefix),
-            ).fetchone()
-        return row is not None
+            ).fetchall()
+        # Without a prefix this asks about the unscoped run only.
+        return any(team_prefix or not RUN_KEY.match(row["team"]) for row in rows)
 
     def solves(self) -> list[dict]:
         with self._lock:
@@ -249,6 +273,14 @@ class Store:
                 return True
             except sqlite3.IntegrityError:
                 return False
+
+    def hints_taken(self, team: str, challenge: str) -> set[int]:
+        with self._lock:
+            rows = self.db.execute(
+                "SELECT hint_index FROM hints_taken WHERE team = ? AND challenge = ?",
+                (team, challenge),
+            ).fetchall()
+        return {row["hint_index"] for row in rows}
 
     def hint_cost_total(self, team: str) -> int:
         with self._lock:
