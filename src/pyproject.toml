@@ -13,7 +13,7 @@ dependencies = ["Flask>=3.0", "PyYAML>=6.0", "tomlkit>=0.13"]
 [project.optional-dependencies]
 serial = ["pyserial>=3.5"]
 audio = ["sounddevice>=0.4"]
-speech = ["pyttsx3>=2.90"]
+speech = ["pyttsx3>=2.99"]
 listen = ["faster-whisper>=1.0"]
 dev = ["pytest>=8.0"]
 
