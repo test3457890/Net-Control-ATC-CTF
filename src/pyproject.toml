@@ -15,7 +15,7 @@ serial = ["pyserial>=3.5"]
 audio = ["sounddevice>=0.4"]
 speech = ["pyttsx3>=2.90"]
 listen = ["faster-whisper>=1.0"]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=9.2.0"]
 
 [project.scripts]
 netcontrol = "netcontrol.cli:main"
