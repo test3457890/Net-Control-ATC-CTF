@@ -12,8 +12,9 @@ That gives three adapters:
                  the station does not have to be the simulator machine.
     SimConnect   Prepar3D and Microsoft Flight Simulator. Windows only, needs the
                  SimConnect SDK and the Python bindings.
-    Replay       A recorded or scripted series of states. No simulator needed,
-                 which is what makes the ATC logic testable.
+    Replay       A scripted, synthetic series of states. No simulator needed,
+                 which is what makes the ATC logic testable and lets a team
+                 rehearse linked cue timing. Always reported as synthetic.
 
 Confirm which software your cabinet runs before configuring this. See
 docs/SIMULATOR.md.
@@ -29,12 +30,36 @@ import socket
 import struct
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 DISCONNECTED = "disconnected"
 CONNECTED = "connected"
 STALE = "stale"
+#: The adapter is listening and has never received a sample.
+WAITING = "waiting"
 ERROR = "error"
+
+#: Where the samples come from. Every screen that shows aircraft state shows
+#: this too, so a rehearsal cannot be mistaken for a cabinet connection.
+SOURCE_NONE = "none"
+SOURCE_SYNTHETIC = "synthetic"
+SOURCE_SIMULATOR = "simulator"
+
+_SOURCE_LABELS = {
+    (SOURCE_SYNTHETIC, CONNECTED): "SYNTHETIC REPLAY. Scripted data, no simulator",
+    (SOURCE_SYNTHETIC, STALE): "SYNTHETIC REPLAY, stale. The scripted feed has stopped",
+    (SOURCE_SYNTHETIC, WAITING): "SYNTHETIC REPLAY, waiting for the first scripted sample",
+    (SOURCE_SIMULATOR, CONNECTED): "Simulator connected",
+    (SOURCE_SIMULATOR, STALE): "Simulator data stale. Showing no current aircraft state",
+    (SOURCE_SIMULATOR, WAITING): "Waiting for simulator. No data received yet",
+}
+
+
+def source_label(source: str, status: str) -> str:
+    """One sentence saying what the aircraft data is, or why there is none."""
+    if status == ERROR:
+        return "Simulator adapter error"
+    return _SOURCE_LABELS.get((source, status), "No simulator connected")
 
 
 @dataclass
@@ -80,6 +105,7 @@ class SimAdapter:
     """Base class. Read only, always."""
 
     name = "base"
+    source = SOURCE_SIMULATOR
 
     def __init__(self, stale_after_s: float = 5.0) -> None:
         self.stale_after_s = stale_after_s
@@ -108,10 +134,15 @@ class SimAdapter:
     def health(self) -> dict:
         age = self.state.age_s()
         status = self.status
-        if status == CONNECTED and age > self.stale_after_s:
+        if status == CONNECTED and not self.updates:
+            # An open socket is not a simulator. Nothing has arrived yet.
+            status = WAITING
+        elif status == CONNECTED and age > self.stale_after_s:
             status = STALE
         return {
             "adapter": self.name,
+            "source": self.source,
+            "label": source_label(self.source, status),
             "status": status,
             "updates": self.updates,
             "age_s": round(age, 1),
@@ -124,22 +155,63 @@ class NullSim(SimAdapter):
     """No simulator. Reports disconnected honestly rather than faking a state."""
 
     name = "null"
+    source = SOURCE_NONE
 
     def poll(self) -> AircraftState:
         return self.state
+
+
+#: One entry per leg of the built-in fictional circuit: seconds, on the ground,
+#: and the altitude, heading, groundspeed and vertical speed at its end.
+_CIRCUIT = (
+    (25, True, 0, 270, 0, 0),
+    (10, True, 0, 270, 12, 0),
+    (15, False, 1000, 270, 80, 700),
+    (20, False, 1500, 90, 105, 0),
+    (15, False, 200, 270, 75, -650),
+    (10, True, 0, 270, 10, 0),
+)
+
+REPLAY_SCENARIOS = ("circuit", "dropout")
+
+
+def synthetic_circuit(dropout: bool = False) -> list[AircraftState | None]:
+    """A fictional parked, airborne, landed loop at one sample a second.
+
+    With dropout, the feed goes silent for fifteen seconds in the cruise. None
+    means nothing arrived that second, so the adapter goes stale by itself in
+    the same way a lost connection would.
+    """
+    samples: list[AircraftState | None] = []
+    altitude = 0.0
+    for seconds, on_ground, end_altitude, heading, speed, climb in _CIRCUIT:
+        start = altitude
+        for step in range(1, seconds + 1):
+            altitude = start + (end_altitude - start) * step / seconds
+            samples.append(AircraftState(
+                altitude_ft=altitude, heading_deg=heading, groundspeed_kt=speed,
+                vertical_speed_fpm=climb, on_ground=on_ground,
+            ))
+        if dropout and climb == 0 and not on_ground:
+            samples.extend([None] * 15)
+    return samples
 
 
 class ReplaySim(SimAdapter):
     """A scripted series of states, for testing without a simulator."""
 
     name = "replay"
+    source = SOURCE_SYNTHETIC
 
-    def __init__(self, states: list[AircraftState] | None = None, loop: bool = False,
-                 stale_after_s: float = 5.0) -> None:
+    def __init__(self, states: list[AircraftState | None] | None = None, loop: bool = False,
+                 stale_after_s: float = 5.0, interval_s: float = 1.0) -> None:
         super().__init__(stale_after_s)
         self.states = list(states or [])
         self.loop = loop
+        self.interval_s = interval_s
         self.index = 0
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
         self.status = CONNECTED if self.states else DISCONNECTED
 
     def poll(self) -> AircraftState:
@@ -150,12 +222,33 @@ class ReplaySim(SimAdapter):
             if not self.loop:
                 return self.state
             self.index = 0
-        self.state = self.states[self.index]
-        self.state.at = time.monotonic()
+        sample = self.states[self.index]
         self.index += 1
+        if sample is None:
+            return self.state
+        self.state = replace(sample, at=time.monotonic())
         self.updates += 1
         self.status = CONNECTED
         return self.state
+
+    def start(self) -> None:
+        if not self.states or self._thread is not None:
+            return
+        self._stop.clear()
+        self.poll()
+        self._thread = threading.Thread(target=self._run, name="netcontrol-replay", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval_s):
+            self.poll()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+            self._thread = None
+        self.status = DISCONNECTED
 
 
 # ---------------------------------------------------------------- X-Plane
@@ -231,14 +324,14 @@ class XPlaneUDP(SimAdapter):
         #: see what the simulator resolved rather than guessing.
         self.resolved: dict[str, str] = {}
         self._ground_sample: tuple[float, bool] | None = None
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
 
     def fresh_on_ground(self) -> bool | None:
         sample = self._ground_sample
         if self.status != CONNECTED or sample is None or time.monotonic() - sample[0] > self.stale_after_s:
             return None
         return sample[1]
-        self._thread: threading.Thread | None = None
-        self._stop = threading.Event()
 
     def start(self) -> None:
         self._ground_sample = None
@@ -281,8 +374,16 @@ class XPlaneUDP(SimAdapter):
         self.subscriptions = index
 
     def _run(self) -> None:  # pragma: no cover - needs a simulator
+        subscribed_at = time.monotonic()
         while not self._stop.is_set():
             try:
+                # X-Plane forgets subscriptions when it restarts, and never saw
+                # them if it was started after the station. Ask again.
+                now = time.monotonic()
+                quiet = not self.updates or self.state.age_s(now) > self.stale_after_s
+                if quiet and now - subscribed_at > self.stale_after_s:
+                    subscribed_at = now
+                    self._subscribe()
                 self.poll()
             except OSError:
                 pass
@@ -294,7 +395,8 @@ class XPlaneUDP(SimAdapter):
             return self.state
         try:
             data, _ = self._socket.recvfrom(2048)
-        except socket.timeout:
+        except (socket.timeout, ConnectionResetError):
+            # Windows reports a simulator that is not listening yet as a reset.
             return self.state
         except OSError as exc:
             self.status = ERROR
@@ -454,7 +556,10 @@ def build_adapter(cfg) -> SimAdapter:
     if backend == "null":
         return NullSim(stale_after_s=cfg.simulator.stale_after_s)
     if backend == "replay":
-        return ReplaySim(stale_after_s=cfg.simulator.stale_after_s)
+        return ReplaySim(
+            synthetic_circuit(dropout=cfg.simulator.replay_scenario == "dropout"),
+            loop=True, stale_after_s=cfg.simulator.stale_after_s,
+        )
     if backend == "xplane":
         return XPlaneUDP(
             host=cfg.simulator.host,

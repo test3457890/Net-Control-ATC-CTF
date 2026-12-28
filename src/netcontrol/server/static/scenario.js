@@ -20,7 +20,16 @@
   let commandPending = false;
 
   function showScenario(run) {
-    status.textContent = `${run.status} · ${run.elapsed}s` + (run.waiting ? ` · ${run.waiting}` : "");
+    const words = {
+      ready: controls ? "ready. Select Start when the crew is in position" : "ready. Waiting for the instructor to start",
+      complete: "complete. All cues released, answers still accepted",
+      stopped: "stopped. Scoring has ended",
+      disabled: "not in use",
+    };
+    status.textContent = [
+      words[run.status] || run.status, `${run.elapsed}s`,
+      `cue ${run.cues.length} of ${run.total_cues}`, run.waiting, run.telemetry,
+    ].filter(Boolean).join(" · ");
     for (const button of buttons) {
       button.disabled = commandPending || !states[run.status]?.includes(button.dataset.scenarioAction);
     }
@@ -58,6 +67,12 @@
     }
     const cards = data.board.filter((card) => card.available && !card.solved);
     get("file-message").disabled = !cards.length || !["running", "complete"].includes(run.status);
+    const progress = data.progress;
+    if (progress && get("progress-text")) {
+      get("progress-text").textContent =
+        `${progress.solved} of ${progress.tasks} tasks complete · ${progress.score} of ${progress.possible} points`;
+      get("progress-bar").value = progress.solved;
+    }
     const signature = JSON.stringify(cards);
     if (signature === previousCards) return;
     previousCards = signature;

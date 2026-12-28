@@ -209,6 +209,9 @@ def build_interlock(cfg, clock=time.monotonic) -> Interlock:
         max_seconds=cfg.transmit.max_seconds,
         min_gap_s=cfg.transmit.min_gap_s,
         duty_window_s=cfg.transmit.duty_window_s,
-        duty_max_ratio=cfg.transmit.duty_max_ratio,
+        # The duty cycle protects a transmitter and a shared channel. Demo mode
+        # has neither, and at 30 percent one crew working through the example
+        # challenge loses its last task prompt. Test and Live keep the limit.
+        duty_max_ratio=cfg.transmit.duty_max_ratio if cfg.mode_spec.may_key else 1.0,
         clock=clock,
     )

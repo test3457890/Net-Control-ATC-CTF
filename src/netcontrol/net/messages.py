@@ -129,6 +129,11 @@ def unlocked(team: str, title: str, radio_prompt: str) -> Message:
     return Message(text, "unlocked", f"task-{team}", PRIORITY_RESULT)
 
 
+def say_again(team: str, title: str, radio_prompt: str) -> Message:
+    text = f"Net control to {team}. I say again, {title}. {radio_prompt.strip()}"
+    return Message(text, "say_again", f"again-{team}", PRIORITY_RESULT)
+
+
 def hint(team: str, title: str, hint_text: str) -> Message:
     text = (
         f"Net control to {team}. Hint for {title}. {hint_text.strip()} "

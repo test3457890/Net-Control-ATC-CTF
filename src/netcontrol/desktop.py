@@ -23,12 +23,41 @@ CONFIG = Path("config/station.toml")
 POLL_MS = 200
 CHECK_MS = 300_000
 
+#: What the launcher offers, and the station file setting each one means. The
+#: empty setting is the challenge file beside the station file.
+EXERCISES = {
+    "": "Communications challenge (self-paced)",
+    "atc": "ATC",
+    "flight-sim": "Flight Simulator",
+    "cyber-defense": "Cyber Defense",
+    "cyber-resilience": "Cyber Resilience",
+}
+
 
 def demo_config(root):
     cfg = config.load(root / CONFIG)
     if cfg.mode != "demo":
         raise updates.UpdateError("Select Demo mode before using the desktop launcher.")
     return cfg
+
+
+def set_exercise(root, exercise):
+    """Choose the exercise for the next start. The station has to be stopped."""
+    import tomlkit
+
+    if exercise not in EXERCISES:
+        raise updates.UpdateError("Choose one of the listed exercises.")
+    path = root / CONFIG
+    with updates.exclusive(updates.station_lock(root)):
+        demo_config(root)
+        document = tomlkit.parse(path.read_text(encoding="utf-8"))
+        document["exercise"] = exercise
+        data = tomlkit.dumps(document)
+        # Refuse a change the station could not start with, before saving it.
+        checked = config.from_dict(tomlkit.parse(data).unwrap())
+        if not exercise and not (path.parent / checked.challenges_file).is_file():
+            raise updates.UpdateError(f"The challenge file was not found: {checked.challenges_file}")
+        write_config(path, data)
 
 
 def set_demo_password(root, password):
@@ -39,20 +68,25 @@ def set_demo_password(root, password):
         if demo_config(root).admin.admin_password_hash:
             raise updates.UpdateError("An administrator password is already configured.")
         document = tomlkit.parse(path.read_text(encoding="utf-8"))
-        if not document.get("exercise"):
+        # An empty setting is a choice: it selects the communications challenge.
+        if "exercise" not in document:
             document["exercise"] = "atc"
         if "admin" not in document:
             document["admin"] = tomlkit.table()
         document["admin"]["admin_password_hash"] = auth.hash_password(password)
-        data = tomlkit.dumps(document)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as output:
-            temporary = Path(output.name)
-            try:
-                output.write(data)
-                output.close()
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+        write_config(path, tomlkit.dumps(document))
+
+
+def write_config(path, data):
+    """Replace the station file in one step, so a failure leaves the old one."""
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            output.write(data)
+            output.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
 
 
 class StationProcess:
@@ -224,6 +258,17 @@ class Launcher:
         for button in (self.check_button, self.update_button, self.repair_button, self.start_button, self.stop_button):
             button.pack(fill="x", pady=3)
         self.maintenance_button.pack(fill="x", pady=(12, 3))
+        self.exercise_label = ttk.Label(self.station_card, style="Card.TLabel")
+        self.exercise_label.pack(anchor="w", before=self.start_button, pady=(0, 8))
+        ttk.Label(self.update_card, text="Exercise", style="Card.TLabel",
+                  font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(14, 4))
+        self.exercise_choice = ttk.Combobox(self.update_card, state="readonly",
+                                            values=list(EXERCISES.values()))
+        self.exercise_choice.pack(fill="x", pady=3)
+        self.exercise_button = ttk.Button(self.update_card, text="Use this exercise",
+                                          command=self.change_exercise)
+        self.exercise_button.pack(fill="x", pady=3)
+        self.show_exercise()
         self.layout(round(800 * scale))
         if updates.recovery_marker(ROOT).exists():
             self.run_status.set("Installation needs Administrator maintenance.")
@@ -232,6 +277,31 @@ class Launcher:
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.after(POLL_MS, self.poll)
         window.after(CHECK_MS, self.periodic)
+
+    def show_exercise(self):
+        try:
+            title = EXERCISES[demo_config(ROOT).exercise]
+        except (OSError, ValueError, RuntimeError, config.ConfigError):
+            self.exercise_label.configure(text="Exercise: check config/station.toml")
+            return
+        self.exercise_label.configure(text="Exercise: " + title)
+        self.exercise_choice.set(title)
+
+    def change_exercise(self):
+        from tkinter import messagebox
+
+        if not self.maintenance_open or self.busy or self.station.running:
+            return
+        title = self.exercise_choice.get()
+        exercise = next((key for key, name in EXERCISES.items() if name == title), None)
+        try:
+            set_exercise(ROOT, exercise)
+        except (OSError, ValueError, RuntimeError, config.ConfigError) as exc:
+            messagebox.showerror("Exercise", str(exc), parent=self.window)
+        else:
+            self.activity.record("launcher", "exercise selected", subject=exercise or "communications")
+            self.run_status.set(f"{title} selected. Select Start station when ready.")
+        self.show_exercise()
 
     def resize(self, event):
         if event.widget is self.window:
@@ -255,7 +325,7 @@ class Launcher:
                                   sticky="nsew", pady=(0 if wide else 12, 0))
         else:
             self.update_card.grid_remove()
-        for label in (self.update_status_label, self.station_status_label):
+        for label in (self.update_status_label, self.station_status_label, self.exercise_label):
             label.configure(wraplength=left - round(40 * scale))
 
     def fit_height(self):
@@ -273,8 +343,11 @@ class Launcher:
         )
         self.maintenance_button.configure(state="disabled" if self.busy else "normal")
         actions = (
-            (self.update_button, bool(self.maintenance_open and self.revision and self.revision.available and not pending)),
+            # Offered during a repair too: when the installed revision is the
+            # thing that is broken, a newer one is the only way out.
+            (self.update_button, bool(self.maintenance_open and self.revision and self.revision.available)),
             (self.repair_button, self.maintenance_open and pending),
+            (self.exercise_button, self.maintenance_open and not self.station.running),
             (self.start_button, not pending and self.start_deadline is None),
             (self.stop_button, self.station.running),
         )
@@ -385,7 +458,7 @@ class Launcher:
     def install(self):
         from tkinter import messagebox
         revision = self.revision
-        if not self.maintenance_open or self.busy or not revision or not revision.available or updates.recovery_marker(ROOT).exists():
+        if not self.maintenance_open or self.busy or not revision or not revision.available:
             return
         if not messagebox.askokcancel("Install update", "End the training session, install the checked revision, and start a fresh Demo station?"):
             return
@@ -540,6 +613,17 @@ def main(argv=None):
                 subprocess.Popen(command, cwd=ROOT, creationflags=subprocess.CREATE_NEW_CONSOLE)
             else:
                 os.execv(sys.executable, command)
+    except ModuleNotFoundError as exc:
+        audit.Journal(ROOT / "var").record("error", "launcher startup failed", outcome=type(exc).__name__)
+        if exc.name in ("tkinter", "_tkinter"):
+            print("The launcher window needs Python with Tk. On Debian or Ubuntu: sudo apt install "
+                  "python3-tk. On Windows, run Install-Net-Control.cmd. You can also run the station "
+                  "without the window: python -m netcontrol serve --config config/station.toml",
+                  file=sys.stderr)
+        else:
+            print(f"The installation is missing {exc.name}. Run install/bootstrap.py to repair it.",
+                  file=sys.stderr)
+        return 1
     except Exception as exc:
         audit.Journal(ROOT / "var").record("error", "launcher startup failed", outcome=type(exc).__name__)
         print(f"Cannot open the workstation launcher: {exc}", file=sys.stderr)

@@ -27,7 +27,7 @@ def serve():
             'station':{'service':'murs', 'channel':'MURS3', 'certified_radio':True, 'operator':'Demo instructor'},
             'server':{'event_name':'Cedar Training Sector'},
             'admin':{'admin_password_hash':auth.hash_password(os.environ['NC_CAPTURE_PASSWORD'])},
-            'speech':{'tts_backend':'tone'}, 'audio':{'output_backend':'null'},
+            'speech':{'tts_backend':'tone'}, 'audio':{'output_backend':'file'},
             'atc':{'enabled':True, 'demo_ground_exercise':True},
         })
         station = build_station(cfg, realtime=False)

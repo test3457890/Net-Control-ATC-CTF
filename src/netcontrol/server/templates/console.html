@@ -17,6 +17,11 @@
     </div>
   </div>
 
+  <p id="console-feedback" class="caption bad" role="alert"></p>
+  {% if not mode.may_key %}
+  <p class="caption">Demo mode. Arm transmitter turns on the simulated radio so crews can play messages on their own page. No radio is keyed. If this computer has no speech engine, read the messages aloud from the log below.</p>
+  {% endif %}
+
   <div class="top">
     <div class="lampbox">
       <div id="lamp" class="lamp"></div>

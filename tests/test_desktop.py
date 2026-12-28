@@ -177,6 +177,12 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
                 window.winfo_rooty() + window.winfo_height()
             ))
 
+        for exercise, title in (("cyber-defense", "Cyber Defense"), ("atc", "ATC")):
+            launcher.exercise_choice.set(title)
+            launcher.exercise_button.invoke()
+            assert desktop.demo_config(checkout).exercise == exercise
+            assert launcher.exercise_label.cget("text") == "Exercise: " + title
+
         launcher.check_button.invoke()
         wait_for(lambda: launcher.update_button.instate(["!disabled"]))
         assert launcher.status.get() == "Update available: " + latest[:7]
@@ -193,6 +199,7 @@ def test_tk_launcher_starts_stops_and_closes_demo(demo_checkout, monkeypatch):
         assert request(launcher.station, "GET", "/admin", cookie=cookie.split(";", 1)[0])[0] == 200
         assert json.loads(request(launcher.station, "GET", "/api/scenario")[2])["status"] == "ready"
 
+        assert launcher.exercise_button.instate(["disabled"])
         stopped_child = launcher.station.child
         launcher.stop_button.invoke()
         wait_for(lambda: launcher.station.child is None and not launcher.busy)

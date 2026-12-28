@@ -1,5 +1,38 @@
 # AI-to-AI Handoff: Net Control ATC CTF
 
+## Hardware-free rehearsal, 2026-12-28
+
+Branch `feature/hardware-free-rehearsal`, from `main` at `246eb2a6edb57cee014f223a5da56cdde6049421`. What changed is in [CHANGELOG.md](../CHANGELOG.md). Do not merge without the owner's authorization.
+
+### Results
+
+Local runs were on Linux with Python 3.13. The commit that holds this text is the one tested, apart from this file. CI results for each pushed commit are on the pull request.
+
+| Command | `main` baseline | This branch |
+| --- | --- | --- |
+| `python -m pytest -q` | 655 passed, 3 skipped | 685 passed, 4 skipped |
+| `python tests/exercise_smoke.py` | 3 passed | 3 passed |
+| `python tests/pilot_demo_smoke.py` | 4 passed | 4 passed |
+| `node --check` on every file in `static/` | passed | passed |
+| `python -m pytest -q tools/portfolio-update/test_portfolio_update.py` | 6 passed | 6 passed |
+| `pip-audit` | no known vulnerabilities | no known vulnerabilities |
+| `NETCONTROL_TK_TEST=1 python -m pytest -q tests/test_desktop.py -k tk_launcher` | not run locally | 1 passed |
+| `NETCONTROL_INSTALL_TEST=1 python -m pytest -q tests/test_desktop.py tests/test_updates.py -k actual_source` | not run locally | 1 passed |
+| `python scripts/capture_screenshots.py` | not run locally | passed |
+| `python tests/browser_rehearsal.py` | new | passed: three resets, 8 of 8 tasks each |
+
+The full suite was run as three parallel parts. The local skips are the Windows speech, Tk window and real install tests, which need a platform or an opt-in variable. Each of the four timed exercises was also run once against the real clock to a full score, and `flight-sim` once more on synthetic replay.
+
+### Limits
+
+- No physical simulator, headset, radio or sound card was used. The X-Plane and SimConnect adapters have only met software stand-ins. The on-site checks are in [SIMULATOR.md](SIMULATOR.md).
+- Hosted Windows CI is not a check on the team's workstation. A person still has to listen to the Windows voice and try the launcher there.
+- No specification for ATC-V01 to ATC-V05 is in this repository, so none was reviewed or implemented.
+- Filed flight plans are kept in memory and are cleared by a station restart, not by a reset.
+- Existing installs keep their own `config/challenges.yaml`, including the older Net Discipline prompt.
+
+## Cyber resilience exercise (merged earlier)
+
 ## Completed work
 
 - Reviewed `main` baseline (`57c83b06800a510bdcebdafebf096ef12163b444`), open PRs (`#13` draft `docs/deferred-next-steps-2026-12-24`, `#2` draft `docs/readme-aviation-redesign`), `docs/SECURITY.md`, `docs/VERIFICATION.md`, `docs/REVIEW-2026-12-11.md`, and `docs/ATC-CTF-Team-Build-Plan.md`.

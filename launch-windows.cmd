@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0"
 if exist "..\runtime\git\cmd\git.exe" set "PATH=%~dp0..\runtime\git\cmd;%PATH%"
 if exist ".venv\Scripts\python.exe" (
-  ".venv\Scripts\python.exe" -c "import flask, yaml, netcontrol.desktop" >nul 2>&1
+  ".venv\Scripts\python.exe" -c "import flask, yaml, tomlkit, netcontrol.desktop" >nul 2>&1
   if not errorlevel 1 goto launch
 )
 if exist "..\runtime\python\python.exe" goto use_private_python

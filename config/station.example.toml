@@ -21,7 +21,9 @@ data_dir = "../var"
 #   test   keying is live. Antenna off, dummy load on.
 #   live   an actual event, on the air.
 mode = "demo"
-# Optional built-in Demo exercise. Choose atc, flight-sim, or cyber-defense.
+# Optional built-in Demo exercise. Choose atc, flight-sim, cyber-defense, or
+# cyber-resilience. Leave it empty for the communications challenge in
+# challenges_file, which crews work through at their own pace.
 # When selected, it uses its own challenge pack and subdirectory under data_dir.
 # exercise = "atc"
 # Named exercises use automatic cues. Set false for a self-paced tabletop run.
@@ -63,7 +65,7 @@ require_arming = true
 max_seconds = 60.0        # ceiling on any single transmission
 min_gap_s = 1.5           # so a person can break in
 duty_window_s = 600.0     # rolling window for the duty cycle limit
-duty_max_ratio = 0.30     # at most 30 percent of that window
+duty_max_ratio = 0.30     # at most 30 percent of that window, in test and live
 max_queue_depth = 40
 watchdog_s = 90.0         # hard unkey inside the keying driver
 
@@ -105,6 +107,7 @@ roger_beep = false
 #   piper    best over a narrow band radio
 #   espeak   widely available
 #   say      macOS
+#   sapi     Windows, built in
 #   pyttsx3  pip fallback
 #   tone     beeps of the right duration, always works, never intelligible
 tts_backend = "auto"
@@ -155,3 +158,14 @@ allow_amateur = false
 enabled = false
 backend = "offline"
 max_words = 40
+
+[simulator]
+# Read only. Nothing here can control a simulator.
+#   null        no simulator, and the screens say so
+#   replay      a scripted fictional flight for rehearsal, Demo mode only and
+#               labelled as synthetic everywhere it appears
+#   xplane      X-Plane 11 or 12 over UDP. See docs/SIMULATOR.md
+#   simconnect  Prepar3D or Microsoft Flight Simulator, Windows only
+backend = "null"
+# For replay: circuit, or dropout to rehearse losing the feed in flight.
+replay_scenario = "circuit"

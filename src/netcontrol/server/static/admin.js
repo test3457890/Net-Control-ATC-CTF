@@ -138,11 +138,16 @@
     set("atc-refusals", total ? total + " (" + Object.keys(refusals).join(", ") + ")" : "0");
 
     set("sim-status", (sim.adapter || "none") + " / " + (sim.status || "unknown"));
+    const label = $("sim-label");
+    if (label && label.textContent !== (sim.label || "No simulator connected")) {
+      label.textContent = sim.label || "No simulator connected";
+    }
+    if (label) label.className = "sim-label " + (sim.source || "none") + " " + (sim.status || "");
     const s = sim.state || {};
     set(
       "sim-state",
       sim.status === "connected"
-        ? s.altitude_ft + " ft, " + s.heading_deg + " deg, " + s.groundspeed_kt + " kt"
+        ? (sim.source === "synthetic" ? "Synthetic: " : "") + s.altitude_ft + " ft, " + s.heading_deg + " deg, " + s.groundspeed_kt + " kt"
         : "no data"
     );
   }
@@ -212,6 +217,36 @@
         status.textContent = "Radio check failed. " + error.message;
       } finally {
         radio.disabled = false;
+      }
+    });
+  }
+
+  const practiceReset = $("practice-reset");
+  if (practiceReset) {
+    practiceReset.addEventListener("click", async () => {
+      const password = $("practice-admin-password");
+      const out = $("practice-feedback");
+      if (!password.value) {
+        out.textContent = "Enter the Administrator password to reset the scores.";
+        password.focus();
+        return;
+      }
+      practiceReset.disabled = true;
+      try {
+        // Not read(): a 403 here means a wrong password, not a lost session.
+        const response = await fetch("/api/scenario", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "reset", admin_password: password.value }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "The scores were not reset.");
+        out.textContent = "Scores reset. Every crew starts at zero. Ask crews to reload their page and check in.";
+      } catch (error) {
+        out.textContent = error.message;
+      } finally {
+        password.value = "";
+        practiceReset.disabled = false;
       }
     });
   }

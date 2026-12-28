@@ -13,8 +13,10 @@
 | **ATC** · `atc` | Callsign identification, hold-position readbacks, simulated radio loss, and tower light cues. |
 | **Flight Simulator** · `flight-sim` | Responding to simulated fire and radio loss. An optional read-only feed ties cue timing to aircraft state. |
 | **Cyber Defense** · `cyber-defense` | Comparing fictional reports, spotting conflicting instructions, and verifying recovery after a simulated outage. |
+| **Cyber Resilience** · `cyber-resilience` | Role-based escalation, quarantining a suspect feed, and signing off a recovery. |
+| **Communications challenge** · no exercise set | Eight self-paced voice-net tasks worth 950 points. Several are explained by voice only. |
 
-Run all three in **Demo** with fictional data and no radio hardware. The app presents exercise cues. The instructor uses the simulator's separate controls to mirror cockpit failures.
+Run them all in **Demo** with fictional data and no radio hardware. The app presents exercise cues. The instructor uses the simulator's separate controls to mirror cockpit failures.
 
 ## Run it locally
 

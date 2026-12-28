@@ -203,6 +203,8 @@ class SimulatorSection:
     listen_port: int = 49010
     rate_hz: int = 4
     stale_after_s: float = 5.0
+    # Synthetic replay only: circuit, or dropout to rehearse a lost feed.
+    replay_scenario: str = "circuit"
 
 
 @dataclass
@@ -348,7 +350,7 @@ EXERCISE_TITLES = {
 PTT_BACKENDS = {"null", "vox", "serial_rts", "serial_dtr", "cm108", "gpio"}
 AUDIO_OUTPUTS = {"null", "file", "sounddevice", "command"}
 AUDIO_INPUTS = {"null", "sounddevice"}
-TTS_BACKENDS = {"auto", "tone", "espeak", "piper", "say", "pyttsx3"}
+TTS_BACKENDS = {"auto", "tone", "espeak", "piper", "say", "sapi", "pyttsx3"}
 IDENT_MODES = {"voice", "morse", "both"}
 
 
@@ -501,6 +503,10 @@ def _validate(cfg: Config) -> None:
         raise ConfigError(
             "simulator.backend should be null, replay, xplane, or simconnect."
         )
+    if cfg.simulator.backend == "replay" and mode.name != modes.DEMO:
+        raise ConfigError("simulator.backend = \"replay\" is synthetic data and requires Demo mode.")
+    if cfg.simulator.replay_scenario not in ("circuit", "dropout"):
+        raise ConfigError("simulator.replay_scenario should be circuit or dropout.")
     if not 1 <= cfg.atc.max_replies_per_minute <= 120:
         raise ConfigError("atc.max_replies_per_minute should be between 1 and 120.")
     if not 1 <= cfg.simulator.rate_hz <= 30:

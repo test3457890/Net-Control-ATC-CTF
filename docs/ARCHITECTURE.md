@@ -49,6 +49,14 @@ hand messages to the controller and never touch the radio. That is why two
 announcements cannot key at once, and why the interlock only has to reason about a
 single caller.
 
+Every score belongs to a run. Inside a run a team is stored as `@<run id>/<name>`.
+The timed runner makes an ID at each Start. A self-paced exercise keeps its ID in
+the database, so a restart resumes it and a reset replaces it. A database that has
+never been reset has no ID and keeps its plain team names.
+
+In Demo mode `FileSink` numbers its recent WAV files and the crew page plays them by
+number. Test and Live stations offer nothing to play.
+
 The automatic exercise runner reads simulator state through the adapter and
 publishes screen cues on its own timeline. It uses fresh ground-state data for
 linked flight-phase transitions. The scoreboard gates cards by both the
@@ -158,8 +166,8 @@ The automated suite runs without hardware.
 
 - the receive loop is written and tested but is not started by `serve`, so the two
   way version in the source document is a next step rather than a finished feature
-- there is no authentication for participants, only a team name, which is right for
-  a room where everyone can see each other and wrong for anything else
+- participants need only a team name until an administrator creates the first
+  competitor account, after which every crew signs in
 - the scoreboard polls rather than pushing, which is fine at this scale
 - `init` copies the example files from the checkout, so an installed wheel would
   need the examples packaged as data files

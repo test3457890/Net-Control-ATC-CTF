@@ -17,9 +17,7 @@ jobs:
       - run: python -m pytest -q
       - run: PYTHONPATH=src python tests/exercise_smoke.py
       - run: PYTHONPATH=src python tests/pilot_demo_smoke.py
-      - run: node --check src/netcontrol/server/static/scenario.js
-      - run: node --check src/netcontrol/server/static/channel.js
-      - run: node --check src/netcontrol/server/static/workstation.js
+      - run: for script in src/netcontrol/server/static/*.js; do node --check "$script" || exit 1; done
       - name: Fresh Linux bootstrap
         run: python install/bootstrap.py --venv "$RUNNER_TEMP/netcontrol-bootstrap" --dev
 
@@ -30,9 +28,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - run: python -m pip install -e ./src playwright
+      - run: python -m pip install -e ./src pytest playwright
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/capture_screenshots.py
+      - name: Communications challenge, three clean runs in a browser
+        run: python tests/browser_rehearsal.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: demo-screenshots
@@ -50,7 +50,7 @@ jobs:
         run: launch-windows.cmd --check-install
       - run: python -m pip install -e ./src pytest
       - name: Windows process and source-update regression tests
-        run: python -m pytest -q tests/test_desktop.py tests/test_updates.py
+        run: python -m pytest -q -rs tests/test_desktop.py tests/test_updates.py tests/test_rehearsal.py
         env:
           NETCONTROL_INSTALL_TEST: "1"
       - name: Open the Windows launcher and exercise station controls
