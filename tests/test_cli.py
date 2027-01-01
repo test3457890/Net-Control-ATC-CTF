@@ -19,8 +19,8 @@ def station_file(tmp_path, challenge_file):
     path = tmp_path / "station.toml"
     path.write_text(
         f"""
-challenges_file = "{challenge_file}"
-data_dir = "{tmp_path / 'var'}"
+challenges_file = "{challenge_file.as_posix()}"
+data_dir = "{(tmp_path / 'var').as_posix()}"
 
 [station]
 service = "simulation"
@@ -43,7 +43,7 @@ sample_rate = 16000
 
 [speech]
 tts_backend = "tone"
-cache_dir = "{tmp_path / 'cache'}"
+cache_dir = "{(tmp_path / 'cache').as_posix()}"
 
 [ident]
 interval_s = 540
@@ -95,7 +95,7 @@ def test_validate_warns_when_nothing_is_read_on_the_air(tmp_path, capsys, statio
         "challenges:\n  - id: only\n    title: Only Task\n    flag: x\n", encoding="utf-8"
     )
     text = station_file.read_text().replace(
-        station_file.read_text().split("\n")[1], f'challenges_file = "{quiet}"'
+        station_file.read_text().split("\n")[1], f'challenges_file = "{quiet.as_posix()}"'
     )
     station_file.write_text(text, encoding="utf-8")
     run(["validate"], station_file)
@@ -179,8 +179,8 @@ def test_selftest_refuses_a_station_that_can_transmit(tmp_path, challenge_file, 
     path = tmp_path / "live.toml"
     path.write_text(
         f"""
-challenges_file = "{challenge_file}"
-data_dir = "{tmp_path / 'var'}"
+challenges_file = "{challenge_file.as_posix()}"
+data_dir = "{(tmp_path / 'var').as_posix()}"
 
 mode = "live"
 
@@ -202,7 +202,7 @@ output_backend = "null"
 
 [speech]
 tts_backend = "tone"
-cache_dir = "{tmp_path / 'cache'}"
+cache_dir = "{(tmp_path / 'cache').as_posix()}"
 """,
         encoding="utf-8",
     )

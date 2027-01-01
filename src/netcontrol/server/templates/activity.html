@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activity log | Net Control</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+{% include "workstation.html" %}
+<main id="workspace" class="panel" tabindex="-1">
+  <header class="rack">
+    <h1>Activity log</h1>
+    <a href="{{ url_for('admin_portal') }}">Back to Administration</a>
+  </header>
+  <form class="say" method="get">
+    <label for="activity-category">Category</label>
+    <select id="activity-category" name="category">
+      <option value="">All activity</option>
+      {% for item in categories %}
+      <option value="{{ item }}"{{ ' selected' if item == category }}>{{ item | capitalize }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn" type="submit">Filter</button>
+  </form>
+  {% if unavailable %}
+    <p role="alert">The local activity log is temporarily unavailable.</p>
+  {% elif events %}
+    <div class="table-scroll" role="region" aria-label="Station activity" tabindex="0">
+      <table class="plans audit-table">
+        <thead><tr><th>Time (UTC)</th><th>Category</th><th>Action</th><th>Actor</th><th>Account or target</th><th>Source</th><th>Outcome</th></tr></thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td>{{ event.at }}</td><td>{{ event.category }}</td><td>{{ event.action }}</td>
+            <td>{{ event.actor or '–' }}</td><td>{{ event.subject or '–' }}</td>
+            <td>{{ event.source or '–' }}</td><td>{{ event.outcome or '–' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No events match this filter.</p>
+  {% endif %}
+  {% if older %}
+    <p><a class="btn" href="{{ url_for('admin_activity', category=category, before=older) }}">Older events</a></p>
+  {% endif %}
+</main>
+</body>
+</html>

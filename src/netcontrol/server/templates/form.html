@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='form.css') }}">
 </head>
 <body>
-<main class="blank">
+{% include "workstation.html" %}
+<main id="workspace" class="blank" tabindex="-1" data-team="{{ team }}" data-run="{{ run_id }}">
   <header class="head">
-    <div class="legend">Radiogram</div>
+    <div class="legend">Crew position / messages</div>
     <h1>{{ event }}</h1>
     {% if frequency %}<div class="freq">Working {{ frequency }}</div>{% endif %}
   </header>
@@ -17,7 +18,7 @@
   {% if scenario %}
   <section class="box" id="scenario-display" data-team="{{ team }}">
     <h2 class="legend">Exercise cues</h2>
-    <p id="scenario-state"></p>
+    <p id="scenario-state" role="status" aria-live="polite"></p>
     <ol id="scenario-history" aria-live="polite"></ol>
     <p id="scenario-signal" class="scenario-signal" hidden></p>
   </section>
@@ -25,19 +26,33 @@
   {% endif %}
 
   {% if result %}
+  <section role="status" id="answer-result">
     <div class="stamp {{ 'ok' if result.correct else 'no' }}">
       {{ result.status.replace('_', ' ') }}
       {% if result.correct %} &middot; {{ result.points }} points{% endif %}
     </div>
-    <p class="detail">{{ result.message }}</p>
+    <p class="detail">{% if result.challenge_title %}<strong>{{ result.challenge_title }}.</strong> {% endif %}{{ result.message }}
+      {% if result.attempts_left is not none and not result.correct and result.status == 'incorrect' %}{{ result.attempts_left }} {{ 'attempt' if result.attempts_left == 1 else 'attempts' }} left on this task.{% endif %}</p>
     {% if result.unlocked %}
       <p class="detail">New tasking released: {{ result.unlocked | map(attribute='title') | join(', ') }}.{% if result.unlocked | selectattr('on_the_air') | list %} Listen for tasks marked on the air.{% endif %}</p>
     {% endif %}
+  </section>
+  {% endif %}
+
+  {% if not team and not scenario %}
+  <section class="box">
+    <h2 class="legend">How this works</h2>
+    <ol>
+      <li>Enter your team name and select <strong>Check in</strong>.</li>
+      <li>Listen to net control. Tasks marked <span class="air">on the air</span> are explained by voice only.</li>
+      <li>Choose a task, type your answer and select <strong>File message</strong>. Solving a task releases the next ones.</li>
+    </ol>
+  </section>
   {% endif %}
 
   <form method="post" action="/checkin" class="box">
     <label class="legend" for="checkin-team">Station calling</label>
-    <input id="checkin-team" name="team" value="{{ team }}" placeholder="Your team name" required>
+    <input id="checkin-team" name="team" value="{{ team }}" placeholder="Your team name" required{{ ' readonly' if competitor_team }}>
     <button type="submit">Check in</button>
   </form>
 
@@ -45,14 +60,14 @@
     <p class="closed">The net is closed. No further submissions are being taken.</p>
   {% else %}
   <form method="post" action="/submit" class="box">
-    {% if scenario %}<input type="hidden" name="run_id" id="scenario-run-id" value="{{ scenario.run_id }}">{% endif %}
+    <input type="hidden" name="run_id" {% if scenario %}id="scenario-run-id" {% endif %}value="{{ run_id }}">
     <label class="legend" for="team">Station calling</label>
-    <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required>
+    <input id="team" name="team" value="{{ team }}" placeholder="Your team name" required{{ ' readonly' if competitor_team }}>
 
     <label class="legend" for="challenge">Task</label>
     <select id="challenge" name="challenge" required>
       {% for c in challenges %}
-        <option value="{{ c.id }}">{{ c.title }} ({{ c.points }} points){% if c.on_the_air %} [read on the air]{% endif %}</option>
+        <option value="{{ c.id }}"{{ ' selected' if result and not result.correct and result.challenge_id == c.id }}>{{ c.title }} ({{ c.points }} points){% if c.on_the_air %} [read on the air]{% endif %}</option>
       {% endfor %}
     </select>
 
@@ -63,7 +78,29 @@
   </form>
   {% endif %}
 
+  {% if simulated_radio %}
+  <section class="box" id="crew-radio">
+    <h2 class="legend">Simulated radio</h2>
+    <p id="radio-notice" class="caption" role="status">{{ radio_notice }}</p>
+    <ul id="radio-clips" aria-label="Recent messages, newest first"></ul>
+    <p id="radio-empty" class="caption"{% if radio_notice %} hidden{% endif %}>Nothing has been said yet. Messages appear here a few seconds after you check in or file an answer.</p>
+  </section>
+  {% endif %}
+
   {% if team %}
+    <section class="box" id="crew-progress">
+      <h2 class="legend">Progress for {{ team }}</h2>
+      <p id="progress-text">{{ progress.solved }} of {{ progress.tasks }} tasks complete &middot; {{ progress.score }} of {{ progress.possible }} points</p>
+      <progress id="progress-bar" max="{{ progress.tasks }}" value="{{ progress.solved }}" aria-labelledby="progress-text"></progress>
+      {% if not scenario %}
+      {% if progress.solved == progress.tasks %}<p class="stamp ok">All tasks complete</p>{% endif %}
+      <ul class="task-states">
+        {% for card in board %}
+          <li>{{ card.title }}: {% if card.solved %}<span class="sent">complete</span>{% elif card.available %}<span class="warn">open</span>{% else %}locked until you complete {{ card.waiting_for | join(' and ') }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
     <section class="box">
       <div class="legend">Tasking released to {{ team }}</div>
       <ul id="scenario-tasking">
@@ -71,6 +108,14 @@
           <li><strong>{{ c.title }}</strong>
             {% if c.on_the_air %}<span class="air">on the air</span>{% endif %}
             <div class="prompt">{{ c.prompt }}</div>
+            {% set card = board | selectattr('id', 'equalto', c.id) | first %}
+            {% if card.attempts_left is not none %}<p class="caption">{{ card.attempts_left }} of {{ c.max_attempts }} attempts left.</p>{% endif %}
+            {% if c.on_the_air and open %}<button type="button" data-say-again="{{ c.id }}">Say again</button>{% endif %}
+            {% for hint in hints[c.id] %}
+              {% if hint.text %}<p class="caption">Hint: {{ hint.text }}</p>
+              {% elif open %}<button type="button" data-hint="{{ hint.index }}" data-challenge="{{ c.id }}">Show hint (costs {{ hint.cost }} points)</button>{% endif %}
+            {% endfor %}
+            <p class="caption task-feedback" role="status"></p>
           </li>
         {% else %}
           <li>Nothing released yet. Check in and listen.</li>
@@ -79,7 +124,31 @@
     </section>
   {% endif %}
 
+  {% if briefing and debrief %}
+  <details class="box">
+    <summary class="legend">Role briefing and participant debrief</summary>
+    <p class="caption">{{ briefing.safety_notice }}</p>
+    <h3>Designated training roles</h3>
+    <ul>
+      {% for role in briefing.roles %}
+        <li><strong>{{ role.label }}:</strong> {{ role.objectives | join(' ') }}</li>
+      {% endfor %}
+    </ul>
+    <p class="caption"><strong>Escalation protocol.</strong> {{ briefing.escalation_protocol }}</p>
+    <h3>Post-run debrief questions</h3>
+    {% for role in debrief.roles %}
+      <h4>{{ role.label }}</h4>
+      <ul>
+        {% for q in role.questions %}
+          <li>{{ q }}</li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  </details>
+  {% endif %}
+
   <footer><a href="/scoreboard">Standings</a></footer>
 </main>
+<script src="{{ url_for('static', filename='crew.js') }}" defer></script>
 </body>
 </html>

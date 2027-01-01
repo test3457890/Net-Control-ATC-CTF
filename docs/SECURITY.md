@@ -83,19 +83,41 @@ were.
 
 ## Deploying it where the guardrails matter
 
+For a scored session, create competitor accounts before making the crew pages available. The first account starts enforcing sign-in for that exercise, and each signed-in team is limited to its own submissions, hints, and flight plans. Standings are public. Give access codes to crews privately and use HTTPS when sending credentials over a network.
+
 If competitors will have access to the machine:
 
-1. **Run the station on a machine competitors cannot log into.** Everything they
-   need is the web form, which is a different port and needs no account.
+1. **Run the station on a machine competitors cannot log into.** Give participants
+   only the crew web address and their team credentials. Keep exercise targets
+   on a network isolated from the event workstation, with no participant access
+   to its Windows account, files or GitHub repository.
 2. **Use a certified radio.** Then the band limits hold in hardware.
-3. **Keep the admin portal on loopback.** `admin.bind_host` defaults to
-   `127.0.0.1`. Change it only if you understand what that exposes.
+3. **Keep staff access local.** The server accepts staff sign-ins
+   and privileged requests from loopback clients by default. A
+   workstation with a loopback listener also accepts only local hostnames
+   and addresses in the Host header. If a reverse proxy accepts connections
+   and forwards them from loopback, restrict Administration at the proxy.
+   An existing `admin.bind_host` setting still loads. For a deployment with
+   separately managed remote access, use %ALLOW_REMOTE% for Administrators or
+   `admin.allow_remote_operator` for Operators.
 4. **Set both passwords.** With none set, the portal refuses everyone rather than
    admitting anyone, but that also means nobody can run the event.
 5. **Record the integrity hashes** when you finish configuring, and compare them
    before the event.
 6. **Make the install read-only to the account running it** if the platform allows
    it. That raises the effort of editing `bands.py` from trivial to deliberate.
+
+## Incident recovery
+
+Open **Administration → Activity log** to review sign-in outcomes, rejected team selections, web action status, and launcher and station errors. A failed sign-in records the attempted role or known team and the source address. It cannot establish who was using that address. The activity log omits passwords, access codes, answers, cookies, and raw URLs. Routine successful background polls are skipped.
+
+The workstation keeps the newest 20,000 events in `var/audit.sqlite3`. For a standalone server the file is in its configured data directory. Back it up with the station's data if you need longer retention. The log survives a restart and records unexpected station exits when the launcher can observe them. A sudden loss of power or disk access can prevent the final event from being written. Protect backups and use Windows account permissions to restrict file access.
+
+Before a scored event, stop the station and back up its local configuration and data directory to storage controlled by event staff. The default Windows installation keeps these under `%LOCALAPPDATA%\NetControlATC\workstation` with `config` and `var` subdirectories. The backup contains credentials and station records, so restrict access to it. Make a separate copy after the event before starting another one.
+
+If staff access is compromised, stop the station from the Windows launcher. Restarting clears all browser sign-ins. Replace any exposed staff password before restarting. For a compromised crew account, use **Competitor accounts** to replace its access code. This ends the old team sessions and retains scores. Account changes, rehearsal resets, and the full event export require the Administrator password again.
+
+A rehearsal reset changes which run the live standings show. The records from the previous run remain in SQLite and in the station's event export.
 
 ## Reporting a problem
 

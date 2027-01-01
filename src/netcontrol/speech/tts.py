@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -134,6 +135,38 @@ class SaySpeaker(CommandSpeaker):
         return command
 
 
+class SapiSpeaker(CommandSpeaker):
+    """The speech engine that ships with Windows, so a fresh install can talk.
+
+    Runs in its own process, which keeps COM out of the transmit thread. The
+    text goes in on standard input and is never part of the command.
+    """
+
+    name = "sapi"
+    executable = "powershell.exe"
+
+    @classmethod
+    def found(cls) -> str | None:
+        return shutil.which(cls.executable) if sys.platform == "win32" else None
+
+    def build_command(self, text: str, out_path: Path) -> list[str]:
+        def quoted(value) -> str:
+            return "'" + str(value).replace("'", "''") + "'"
+
+        rate = max(-10, min(10, round((self.wpm - 170) / 15)))
+        script = (
+            "$ErrorActionPreference='Stop';"
+            "Add-Type -AssemblyName System.Speech;"
+            "$r=New-Object IO.StreamReader([Console]::OpenStandardInput(),[Text.Encoding]::UTF8);"
+            "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+            f"$s.Rate={rate};"
+            + (f"$s.SelectVoice({quoted(self.voice)});" if self.voice else "")
+            + f"$s.SetOutputToWaveFile({quoted(out_path)});"
+            "$s.Speak($r.ReadToEnd());$s.Dispose()"
+        )
+        return [self.executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script]
+
+
 class Pyttsx3Speaker(Speaker):
     name = "pyttsx3"
 
@@ -167,6 +200,7 @@ _COMMAND_ENGINES: list[type[CommandSpeaker]] = [
     PiperSpeaker,
     EspeakSpeaker,
     SaySpeaker,
+    SapiSpeaker,
 ]
 
 
@@ -191,6 +225,7 @@ def build_speaker(
         "espeak": EspeakSpeaker,
         "piper": PiperSpeaker,
         "say": SaySpeaker,
+        "sapi": SapiSpeaker,
         "pyttsx3": Pyttsx3Speaker,
     }
     cls = table.get(backend)

@@ -203,6 +203,8 @@ class SimulatorSection:
     listen_port: int = 49010
     rate_hz: int = 4
     stale_after_s: float = 5.0
+    # Synthetic replay only: circuit, or dropout to rehearse a lost feed.
+    replay_scenario: str = "circuit"
 
 
 @dataclass
@@ -213,9 +215,10 @@ class AdminSection:
     max_failures: int = 5
     lockout_s: float = 300.0
 
-    # Bind the admin portal to the loopback interface unless somebody decides
-    # otherwise on purpose.
+    # Retained so existing station files continue to load.
     bind_host: str = "127.0.0.1"
+    allow_remote: bool = False
+    allow_remote_operator: bool = False
 
     # How long a console or admin session stays privileged before signing out.
     session_minutes: int = 60
@@ -341,12 +344,13 @@ EXERCISE_TITLES = {
     "atc": "Cedar Ground ATC",
     "flight-sim": "Cedar Ground Simulator",
     "cyber-defense": "Cedar Ground Cyber Defense",
+    "cyber-resilience": "Cedar Ground Cyber Resilience",
 }
 
 PTT_BACKENDS = {"null", "vox", "serial_rts", "serial_dtr", "cm108", "gpio"}
 AUDIO_OUTPUTS = {"null", "file", "sounddevice", "command"}
 AUDIO_INPUTS = {"null", "sounddevice"}
-TTS_BACKENDS = {"auto", "tone", "espeak", "piper", "say", "pyttsx3"}
+TTS_BACKENDS = {"auto", "tone", "espeak", "piper", "say", "sapi", "pyttsx3"}
 IDENT_MODES = {"voice", "morse", "both"}
 
 
@@ -456,7 +460,7 @@ def _validate(cfg: Config) -> None:
         raise ConfigError(str(exc)) from exc
     cfg.mode = mode.name
     if cfg.exercise and cfg.exercise not in EXERCISE_TITLES:
-        raise ConfigError("exercise should be atc, flight-sim, or cyber-defense.")
+        raise ConfigError("exercise should be atc, flight-sim, cyber-defense, or cyber-resilience.")
     if cfg.exercise and mode.name != modes.DEMO:
         raise ConfigError("Built-in exercises require Demo mode.")
 
@@ -499,6 +503,10 @@ def _validate(cfg: Config) -> None:
         raise ConfigError(
             "simulator.backend should be null, replay, xplane, or simconnect."
         )
+    if cfg.simulator.backend == "replay" and mode.name != modes.DEMO:
+        raise ConfigError("simulator.backend = \"replay\" is synthetic data and requires Demo mode.")
+    if cfg.simulator.replay_scenario not in ("circuit", "dropout"):
+        raise ConfigError("simulator.replay_scenario should be circuit or dropout.")
     if not 1 <= cfg.atc.max_replies_per_minute <= 120:
         raise ConfigError("atc.max_replies_per_minute should be between 1 and 120.")
     if not 1 <= cfg.simulator.rate_hz <= 30:

@@ -39,7 +39,7 @@ challenges:
       All stations, give net control a readability and strength report. A
       station that is perfectly readable and strong is reported as five nine.
       I say again, five nine.
-    flag_regex: "5 ?9|five ?nine|fifty ?nine"
+    flag_regex: "5 ?(by |x ?)?9|five ?(by )?niner?|fifty ?nine"
 
   - id: phonetic-group
     title: Phonetic Group
@@ -66,7 +66,7 @@ challenges:
     prompt: >
       What is the national two metre simplex calling frequency in the United
       States, in megahertz?
-    flag_regex: "146\\.?52 ?0?|146\\.520"
+    flag_regex: "146\\.?52 ?0?( ?mhz| ?megahertz)?"
 
   - id: prowords
     title: Prowords
@@ -86,11 +86,10 @@ challenges:
       Net control will name the one thing every station should do before
       transmitting on a directed net. Submit it in two words.
     radio_prompt: >
-      All stations, a reminder on net discipline. Before you transmit on a
-      directed net, you wait for net control to call your team name. In two
-      words, that is WAIT. I say again, the answer is two words beginning with
-      wait.
-    flag_regex: "wait (your )?turn|wait for (your )?name"
+      All stations, a reminder on net discipline. On a directed net you do not
+      transmit until net control calls your team name. In two words, wait
+      turn.
+    flag_regex: "wait (your |for (your )?)?turn|wait for (your )?name"
 
   - id: morse-basics
     title: Morse Basics

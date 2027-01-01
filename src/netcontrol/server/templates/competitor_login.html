@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Competitor sign-in | Net Control</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+</head>
+<body>
+{% include "workstation.html" %}
+<main id="workspace" class="panel login-panel" tabindex="-1">
+  <h1>Competitor sign-in</h1>
+  {% include "competitor_signin_form.html" %}
+</main>
+</body>
+</html>

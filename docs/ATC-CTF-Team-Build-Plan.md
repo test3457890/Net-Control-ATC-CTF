@@ -2,7 +2,7 @@
 
 ## Exercise selection
 
-The station has three built-in exercises. From the checkout, install the station using [the local setup guide](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/START_HERE.md). On a fresh setup, run `netcontrol init`, generate an admin password hash with `netcontrol passwd admin`, and put the hash in the local station configuration under `[admin]`. Keep local credentials out of source control.
+The station has four built-in exercises. From the checkout, install the station using [the local setup guide](https://github.com/test3457890/Net-Control-ATC-CTF/blob/main/START_HERE.md). On a fresh setup, run `netcontrol init`, generate an admin password hash with `netcontrol passwd admin`, and put the hash in the local station configuration under `[admin]`. Keep local credentials out of source control.
 
 In the station TOML, set `mode = "demo"` and add one top-level `exercise` setting before any TOML section. For example, `exercise = "atc"`. Validate with `netcontrol validate --config config/station.toml`, then start with `netcontrol serve --config config/station.toml`. Open the printed **Administration** link and sign in as admin. Open the printed **Message form** link in a separate crew window.
 
@@ -11,8 +11,9 @@ In the station TOML, set `mode = "demo"` and add one top-level `exercise` settin
 | ATC only | `atc` | Similar callsigns, hold readback, then radio loss and a tower light cue |
 | Flight simulator | `flight-sim` | Parked start, automatic simulated engine fire cue, ground radio loss and tower light, then stale position data |
 | Cyber defense | `cyber-defense` | Conflicting tower voice, false positional information, dashboard outage, then recovery verification |
+| Cyber resilience | `cyber-resilience` | Conflicting strip overlay, role-based escalation, relay sequence integrity triage, then dual-role recovery sign-off |
 
-Under **Automatic exercise**, choose **Timed rehearsal** for a tabletop test, or **Simulator phase and timing** for a connected flight exercise. Select **Start**. The crew page updates as cues arrive. A stage becomes scoreable after its cue is released and the crew meets the previous-stage requirement. **Pause** freezes the timeline, **Stop** ends scoring, and **Reset** clears the exercise display. **Start** creates a fresh score scope even if the next crew uses the same team name. Prior submissions stay in the local database. Set `timed_scenarios = false` for a self-paced tabletop, or omit `exercise` for a custom challenge file.
+Under **Automatic exercise**, choose **Timed rehearsal** for a tabletop test, or **Simulator phase and timing** for a connected flight exercise. Select **Start**. The crew page updates as cues arrive. A stage becomes scoreable after its cue is released and the crew meets the previous-stage requirement. **Pause** freezes the timeline, **Stop** ends scoring, and **Reset** clears the exercise display. **Start** creates a fresh score scope even if the next crew uses the same team name. Prior submissions stay in the local database. Set `timed_scenarios = false` for a self-paced tabletop, or omit `exercise` for the self-paced communications challenge. With no cabinet, set `backend = "replay"` under `[simulator]` to rehearse simulator timing on synthetic data.
 
 In the flight exercise, the first timed cue requires fresh data and an aircraft on the ground at **Start**. The fire cue waits for the aircraft to become airborne. The light cue waits until the aircraft is on the ground again. Lost or stale ground-state data freezes the timeline until the connection recovers. The app displays the fire, radio failure and tower light on its exercise screen. Simulated radio loss also silences automated ATC replies until the run stops or resets. Use the cabinet's instructor controls if you want a corresponding cockpit failure in the simulator itself.
 

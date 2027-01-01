@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+config/station.toml
+config/challenges.yaml
+var/
+build/
+dist/
+src/netcontrol/integrity.json

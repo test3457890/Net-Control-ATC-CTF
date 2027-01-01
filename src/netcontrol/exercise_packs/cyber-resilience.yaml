@@ -1,0 +1,60 @@
+challenges:
+  - id: resilience-recognize
+    title: Conflicting strip and display
+    category: Cyber Resilience (Controller)
+    points: 150
+    prompt: >
+      Fictional Cedar Ground tabletop scenario (non-operational training only).
+      An unverified digital strip overlay shows fictional aircraft N418TR
+      cleared across Runway 27. At the same time, the instructor-held paper
+      strip and local voice log show N418TR holding short at Spot 3. As the
+      Controller role, choose whether to clear movement or hold and verify
+      with independent records.
+    flag_regex: "(hold( and)? )?verify( with independent (record|source)s?)?"
+    hints:
+      - text: Treat conflicting unverified overlays as unresolved until independent records agree.
+        cost: 0
+  - id: resilience-escalate
+    title: Role-based escalation
+    category: Cyber Resilience (Escalation)
+    points: 175
+    requires: [resilience-recognize]
+    prompt: >
+      The conflicting overlay persists across two screen refreshes while you
+      maintain manual paper-strip tracking. Which designated training role
+      should the Controller escalate technical feed anomalies to through the
+      exercise channel (technician or management) rather than attempting
+      ad-hoc troubleshooting?
+    flag_regex: "(systems? )?technician|technical lead"
+    hints:
+      - text: Escalate feed diagnostics to the designated technical role while keeping manual control.
+        cost: 0
+  - id: resilience-diagnose
+    title: Feed integrity triage
+    category: Cyber Resilience (Technician)
+    points: 200
+    requires: [resilience-escalate]
+    prompt: >
+      The fictional diagnostic card shows the local relay sequence frozen at
+      SEQ 0418 (14:12Z, Spot 1), whereas the signed synthetic fixture check
+      expects SEQ 0425 (Spot 3). As the Technician role, should you mark the
+      feed quarantined or trusted while investigating?
+    flag_regex: "quarantin(e|ed)"
+    hints:
+      - text: Do not restore trust to a feed whose sequence and checksum disagree with independent checks.
+        cost: 0
+  - id: resilience-recover
+    title: Coordinated recovery sign-off
+    category: Cyber Resilience (Management)
+    points: 225
+    requires: [resilience-diagnose]
+    prompt: >
+      A clean synthetic fixture feed (SEQ 0426, checksum valid) now matches
+      the Controller's independent paper log across two consecutive intervals.
+      Before leaving manual fallback, what must Training Management record
+      with both Controller and Technician: resume immediately, or verified
+      recovery?
+    flag_regex: "(verified|confirm(ed)?|dual) (recovery|verification)"
+    hints:
+      - text: Both Controller and Technician must confirm matching state before management closes fallback.
+        cost: 0

@@ -26,13 +26,13 @@ For the automatic exercises, see the [current first-run walkthrough](../START_HE
 
 ## Requirements
 
-Python 3.11 or newer. Flask and PyYAML are the only required packages.
+Python 3.11 or newer. The bootstrap installs the required packages declared in [pyproject.toml](../src/pyproject.toml).
 
 Everything else is optional and depends on the hardware you actually have:
 
 | You want | Install |
 | --- | --- |
-| Intelligible speech | `espeak-ng` or `piper` from your package manager |
+| Intelligible speech | Linux: `espeak-ng` or `piper` from your package manager. Windows and macOS: built in |
 | Serial keying | `pip install pyserial` |
 | A real sound card | `pip install sounddevice`, plus PortAudio |
 | Raspberry Pi keying | `pip install gpiozero` |
@@ -68,6 +68,10 @@ SIGTERM so the interpreter exit hook runs and unkeys the transmitter. Do not
 change `KillSignal` to SIGKILL: that would leave a keyed radio.
 
 ## Windows
+
+For the Demo workstation on x64 Windows 10 or 11, use the [double-click setup](UPDATES.md). It installs its own Python and Git and adds a Start menu shortcut.
+
+### Manual checkout
 
 Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
 
@@ -181,7 +185,7 @@ Add to PATH ticked.
 **`No module named netcontrol`.** The virtual environment is not active, or the
 install step failed. Activate it and re-run the bootstrap.
 
-**Only the tone backend is available.** No speech engine is installed. Install
+**Only the tone backend is available.** No speech engine was found. On Linux, install
 `espeak-ng`. The program works either way, it just beeps.
 
 **Permission denied on `/dev/hidraw2` or `/dev/ttyUSB0`.** A udev rule is missing.

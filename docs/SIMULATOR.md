@@ -81,15 +81,23 @@ requested; no event is ever transmitted.
 ```toml
 [simulator]
 backend = "null"      # reports disconnected honestly
-backend = "replay"    # a scripted series of states, for testing
+# or
+backend = "replay"    # a scripted fictional flight, Demo mode only
+replay_scenario = "circuit"   # or "dropout"
 ```
 
 `null` reports disconnected rather than inventing a plausible aircraft state,
 which matters: an ATC component that thinks it knows the altitude when it does
 not is worse than one that knows it does not know.
 
-`replay` is what the test suite uses. It is how the ATC logic is exercised with
-no simulator anywhere.
+`replay` flies a fictional circuit that repeats about every 95 seconds: parked,
+taxi, climb, cruise, descent, taxi. It lets a team rehearse **Simulator phase and
+timing** in the flight exercise with no simulator. `dropout` also silences the
+feed for fifteen seconds in the cruise, so a crew sees the data go stale, the cue
+timeline freeze, and both recover. Test and Live refuse to load it.
+
+Replay data is labelled **SYNTHETIC REPLAY** on the Administration page and in the
+exercise state that crews see. It says nothing about whether a cabinet will connect.
 
 ## What the ATC component sees
 
@@ -104,6 +112,19 @@ Only this, and nothing else:
 Plus a coarse phase derived from it: `parked`, `taxi`, `climb`, `cruise`, or
 `descent`.
 
+## Before the first session on a real cabinet
+
+The adapters have been tested against software stand-ins only. **None of this has
+been tried on a physical simulator.** Work through these on site and record the
+simulator and version:
+
+1. With the cabinet off, confirm the page says it is waiting, not connected.
+2. Parked, compare every value on the Administration page with the cockpit.
+3. Repeat while taxiing and in flight. Confirm the ground state changes at takeoff and landing.
+4. Stop the feed. Confirm the page says stale and the exercise timeline freezes.
+5. Restore the feed, then restart the simulator, and confirm the data returns both times.
+6. Run the flight exercise from start to reset with an instructor.
+
 ## Checking the connection
 
 `netcontrol validate` checks configuration. Start the station and check the
@@ -114,14 +135,16 @@ Confirm that a live sample matches the cockpit before starting a linked exercise
 
 | Status | What it means |
 | --- | --- |
-| `connected` | Adapter connected. Confirm its update count advances and ground-state data arrives. |
+| `waiting` | The adapter is listening and has received nothing yet. This is not a connection. |
+| `connected` | Samples are arriving. Confirm the update count advances and the values match the cockpit. |
 | `stale` | Connected once, nothing recent. Check the simulator is still running. |
 | `disconnected` | Nothing configured, or stopped |
 | `error` | The adapter failed. The reason is in `last_error` and the log. |
 
 ## Troubleshooting
 
-**Status stays `disconnected` with X-Plane.** The `RREF` subscription goes to
+**Status stays `waiting` with X-Plane.** The station can be started before X-Plane, and
+asks for data again whenever the feed has been silent for `stale_after_s`. The `RREF` subscription goes to
 `host:port`, and X-Plane replies to the port the packet came from. Check the
 firewall on both machines, and check `listen_port` is not in use.
 

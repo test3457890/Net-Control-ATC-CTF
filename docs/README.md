@@ -81,6 +81,13 @@ time waits when writing to files.
 
 ## Documentation
 
+- [Install, update and launch](UPDATES.md)
+- [Application screenshot gallery](SCREENSHOTS.md)
+- [Controller workstation design](DESIGN.md)
+- [Repository About and Wiki publication](PUBLISHING.md)
+- [Independent software review](REVIEW-2026-12-11.md)
+
+
 - `MASTER_GUIDE.md` is the full walkthrough, start to finish
 - `docs/LEGAL.md` covers the rules this program enforces and why
 - `docs/HARDWARE.md` covers building the audio and keying interface

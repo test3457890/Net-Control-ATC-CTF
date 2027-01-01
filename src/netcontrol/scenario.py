@@ -7,6 +7,8 @@ import secrets
 import threading
 import time
 
+from .simulator import SOURCE_NONE
+
 
 @dataclass(frozen=True)
 class Cue:
@@ -35,6 +37,12 @@ PACKS = {
         Cue("cyber-position", 25, "Position reports disagree", "Compare the exercise dashboard with the independent observation."),
         Cue("cyber-disruption", 30, "Training feed paused", "The fictional dashboard is showing its last known sample."),
         Cue("cyber-recovery", 35, "Recovery report arrived", "Verify the fictional recovery report against independent evidence."),
+    ),
+    "cyber-resilience": (
+        Cue("resilience-recognize", 0, "Conflicting strip overlay", "Compare the fictional digital strip overlay against the independent paper strip and voice log."),
+        Cue("resilience-escalate", 25, "Persistent display discrepancy", "Escalate the unverified display state to the designated technical training role while maintaining manual control."),
+        Cue("resilience-diagnose", 30, "Relay sequence mismatch", "Review the fictional diagnostic sequence and checksum card before trusting feed updates."),
+        Cue("resilience-recover", 35, "Dual-role recovery check", "Confirm independent paper log and restored synthetic feed match before leaving manual fallback."),
     ),
 }
 
@@ -72,6 +80,8 @@ class ScenarioRun:
                 if source == "simulator":
                     if self.exercise != "flight-sim":
                         raise ValueError("Simulator timing is available for the flight exercise.")
+                    if getattr(self.simulator, "source", "") == SOURCE_NONE:
+                        raise ValueError("No simulator is connected. Choose Timed rehearsal.")
                     if self._on_ground() is not True:
                         raise ValueError("Start when fresh simulator telemetry reports parked or on the ground.")
                 self.source = source
@@ -94,6 +104,10 @@ class ScenarioRun:
 
     def _on_ground(self):
         return self.simulator.fresh_on_ground()
+
+    def _telemetry(self):
+        health = getattr(self.simulator, "health", None)
+        return health()["label"] if self.source == "simulator" and health else ""
 
     def tick(self):
         with self.lock:
@@ -139,6 +153,8 @@ class ScenarioRun:
             return {
                 "status": self.status, "source": self.source, "run_id": self.run_id,
                 "elapsed": int(self.elapsed), "waiting": self.waiting,
+                "telemetry": self._telemetry(),
+                "total_cues": len(self.cues),
                 "cues": [
                     {"title": cue.title, "message": cue.message, "signal": cue.signal}
                     for cue in self.released

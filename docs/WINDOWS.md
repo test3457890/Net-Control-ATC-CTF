@@ -9,6 +9,8 @@ and simulator hardware remains an on-site acceptance check. Start with the
 
 ## Installing
 
+For a Demo workstation, use the [double-click installer](UPDATES.md) on x64 Windows 10 or 11. To install from a manual checkout, follow the steps below.
+
 Install Python 3.11 or newer from python.org and tick **Add python.exe to PATH**.
 
 ```powershell
@@ -51,14 +53,10 @@ programming cable by name.
 
 ### Speech
 
-Install `pyttsx3`, which drives the SAPI5 voices already on the machine:
-
-```powershell
-pip install pyttsx3
-```
-
-With nothing installed the station falls back to tones, which beep rather than
-talk. It still runs, and every timing is still correct.
+Nothing to install. With `tts_backend = "auto"` the station uses the SAPI voices
+already on the machine. If the computer has no usable voice, the station falls back
+to tones, which beep rather than talk. The crew page then says so, and the
+instructor can read messages aloud from the transmission log in Communications.
 
 ### Audio
 

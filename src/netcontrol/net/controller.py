@@ -60,6 +60,7 @@ class NetController:
         self._queue: queue.PriorityQueue[_Item] = queue.PriorityQueue()
         self._deferred: list[tuple[float, Message]] = []
         self._lock = threading.RLock()
+        self._run_number = 0
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
 
@@ -97,6 +98,15 @@ class NetController:
         if removed:
             self._log("queue_cleared", str(removed))
         return removed
+
+    def start_over(self) -> None:
+        """Clear the radio between runs, including a message now being prepared."""
+        with self._lock:
+            self._run_number += 1
+            self.clear_queue()
+            forget = getattr(self.tx.sink, "forget_clips", None)
+            if forget:
+                forget()
 
     # ------------------------------------------------------- operator controls
 
@@ -151,15 +161,22 @@ class NetController:
 
     def _tick(self) -> None:
         """One pass. Called by the worker thread, and directly by tests."""
-        try:
-            item = self._queue.get_nowait()
-        except queue.Empty:
+        with self._lock:
+            run = self._run_number
+            begin = getattr(self.tx.sink, "begin_message", None)
+            if begin:
+                begin()
+            try:
+                item = self._queue.get_nowait()
+            except queue.Empty:
+                item = None
+        if item is None:
             if self._identification_due():
                 self._record(self.tx.identify_now())
             return
-        self._send(item.message)
+        self._send(item.message, run)
 
-    def _send(self, message: Message) -> None:
+    def _send(self, message: Message, run: int) -> None:
         record = self.tx.transmit(message.text, message.kind, message.label)
         self._record(record)
 
@@ -170,7 +187,8 @@ class NetController:
         if reason in RETRYABLE and message.attempts + 1 < MAX_ATTEMPTS:
             delay = record.retry_after_s or 2.0
             with self._lock:
-                self._deferred.append((self.clock() + delay, message.retried()))
+                if run == self._run_number:
+                    self._deferred.append((self.clock() + delay, message.retried()))
             return
 
         self.dropped += 1
