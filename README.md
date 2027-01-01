@@ -1,3 +1,5 @@
+<img src="docs/assets/net-control-banner.svg" alt="Net Control ATC / CTF: aviation communications and cyber defense training" width="100%">
+
 # Net Control ATC CTF
 
 **A local aviation communications and cybersecurity training workstation.** Crews respond to timed cues, file flight plans, and submit challenge answers. Instructors run the exercise, manage communications, and track crew scores from a separate controller position.
